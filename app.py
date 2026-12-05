@@ -7,16 +7,16 @@ import plotly.express as px
 import plotly.graph_objects as go
 import plotly.io as pio
 
-# --- Configuración de Plantilla Visual Global para Gráficos (Paleta Oficial de la Maqueta) ---
+# --- Configuración de Plantilla Visual Global para Gráficos (Paleta Oficial MIVO) ---
 tema_farma = go.layout.Template()
-tema_farma.layout.plot_bgcolor = "#5a6876"
-tema_farma.layout.paper_bgcolor = "#475564"
+tema_farma.layout.plot_bgcolor = "#0d1b33"
+tema_farma.layout.paper_bgcolor = "#091428"
 tema_farma.layout.font = dict(color="#f1f5f9", family="Inter, sans-serif")
-tema_farma.layout.xaxis = dict(gridcolor="rgba(255, 255, 255, 0.08)", linecolor="rgba(255, 255, 255, 0.15)")
-tema_farma.layout.yaxis = dict(gridcolor="rgba(255, 255, 255, 0.08)", linecolor="rgba(255, 255, 255, 0.15)")
+tema_farma.layout.xaxis = dict(gridcolor="rgba(36, 173, 191, 0.12)", linecolor="rgba(36, 173, 191, 0.25)")
+tema_farma.layout.yaxis = dict(gridcolor="rgba(36, 173, 191, 0.12)", linecolor="rgba(36, 173, 191, 0.25)")
 tema_farma.layout.hoverlabel = dict(
-    bgcolor="rgba(15, 23, 42, 0.95)",
-    bordercolor="#0d9488",
+    bgcolor="rgba(12, 32, 69, 0.95)",
+    bordercolor="#26c6da",
     font=dict(color="#ffffff", size=13, family="Inter, sans-serif")
 )
 
@@ -27,17 +27,23 @@ def aplicar_estilo_farma(fig):
     if fig is None:
         return fig
     fig.update_layout(
-        plot_bgcolor="#5a6876",
-        paper_bgcolor="#475564",
+        plot_bgcolor="#0d1b33",
+        paper_bgcolor="#091428",
         font=dict(color="#f1f5f9", family="Inter, sans-serif"),
         hoverlabel=dict(
-            bgcolor="rgba(15, 23, 42, 0.95)",
-            bordercolor="#0d9488",
+            bgcolor="rgba(12, 32, 69, 0.95)",
+            bordercolor="#26c6da",
             font=dict(color="#ffffff", size=13, family="Inter, sans-serif")
         )
     )
-    fig.update_xaxes(gridcolor="rgba(255, 255, 255, 0.08)", linecolor="rgba(255, 255, 255, 0.15)")
-    fig.update_yaxes(gridcolor="rgba(255, 255, 255, 0.08)", linecolor="rgba(255, 255, 255, 0.15)")
+    fig.update_layout(
+        title_font=dict(color="#ffffff", size=15, family="Inter, sans-serif"),
+        legend=dict(font=dict(color="#e2e8f0"), title_font=dict(color="#94a3b8"), bgcolor="rgba(0,0,0,0)")
+    )
+    fig.update_xaxes(gridcolor="rgba(36, 173, 191, 0.12)", linecolor="rgba(36, 173, 191, 0.25)",
+                     tickfont=dict(color="#cbd5e1"), title_font=dict(color="#cbd5e1"))
+    fig.update_yaxes(gridcolor="rgba(36, 173, 191, 0.12)", linecolor="rgba(36, 173, 191, 0.25)",
+                     tickfont=dict(color="#cbd5e1"), title_font=dict(color="#cbd5e1"))
     return fig
 
 from sqlalchemy import create_engine, text
@@ -46,7 +52,7 @@ import random
 import os
 
 # --- Configuración de Marca y Empresa ---
-NOMBRE_EMPRESA = "GRUPO FARMA CENTER"
+NOMBRE_EMPRESA = "GRUPO FARMAMIVO"
 SLOGAN_EMPRESA = "Cuadro de Mando Integral y Control Operativo MIVO 7.1"
 ICONO_PAGINA   = "💊"
 
@@ -62,44 +68,45 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --- Inyección de Estilos de Diseño Avanzados: Glassmorphism, Paleta Marina y Grilla ---
+# --- Inyección de Estilos de Diseño Avanzados: MIVO Dark Blue & Cyan UI Theme ---
 st.markdown("""
 <style>
-/* 1. Fondo base degradado azul-pizarra y marina intermedio (#101726 a #1A223B) */
+/* 1. Fondo base degradado azul marino MIVO (#091428 a #102447) */
 .stApp {
-    background: linear-gradient(135deg, #101726 0%, #151d30 50%, #1a223b 100%) !important;
+    background: radial-gradient(circle at 15% 20%, #132d56 0%, #0c1c38 50%, #071021 100%) !important;
     color: #e2e8f0;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-/* 2. Ancho fijo optimizado de Sidebar (280px - 300px) */
+/* 2. Barra lateral estilo MIVO Software con degradado azul oscuro corporativo */
 [data-testid="stSidebar"] {
-    background: rgba(16, 23, 38, 0.75) !important;
-    backdrop-filter: blur(16px) !important;
-    -webkit-backdrop-filter: blur(16px) !important;
-    border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+    background: linear-gradient(180deg, #132847 0%, #0c1c38 45%, #081427 100%) !important;
+    backdrop-filter: blur(18px) !important;
+    -webkit-backdrop-filter: blur(18px) !important;
+    border-right: 1px solid rgba(38, 198, 218, 0.15) !important;
     min-width: 280px !important;
-    max-width: 300px !important;
+    max-width: 310px !important;
 }
 
-/* 3. Tarjetas KPI Blancas / Clean Glassmorphism idénticas a la maqueta */
+/* 3. Tarjetas KPI Blancas / Clean Glassmorphism */
 .kpi-card-white {
     background: #ffffff !important;
     border-radius: 14px !important;
     padding: 16px 18px !important;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15), 0 1px 3px rgba(0, 0, 0, 0.1) !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), 0 1px 3px rgba(0, 0, 0, 0.15) !important;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     min-height: 110px;
     position: relative;
     overflow: hidden;
+    border-left: 4px solid #26c6da !important;
     transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .kpi-card-white:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2) !important;
+    box-shadow: 0 8px 25px rgba(38, 198, 218, 0.25) !important;
 }
 
 .kpi-header {
@@ -129,7 +136,7 @@ st.markdown("""
 .kpi-value {
     font-size: 1.65rem;
     font-weight: 800;
-    color: #0f172a;
+    color: #0c2045;
     line-height: 1.2;
 }
 
@@ -149,48 +156,66 @@ st.markdown("""
     opacity: 0.7;
 }
 
-/* 4. Paneles y Contenedores Glassmorphism Oscuros */
+/* 4. Paneles y Contenedores Glassmorphism Azul MIVO */
 .panel-dark-glass {
-    background: rgba(22, 31, 48, 0.7) !important;
+    background: linear-gradient(135deg, rgba(16, 36, 71, 0.82) 0%, rgba(9, 23, 48, 0.88) 100%) !important;
     backdrop-filter: blur(14px) !important;
     -webkit-backdrop-filter: blur(14px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.07) !important;
+    border: 1px solid rgba(38, 198, 218, 0.16) !important;
     border-radius: 16px !important;
     padding: 18px 20px !important;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25) !important;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35) !important;
     margin-bottom: 20px;
 }
 
-/* 5. Estilos de Pestañas y Navegación */
+/* 5. Estilos de Pestañas y Navegación Inspirados en MIVO */
 .stTabs [data-baseweb="tab-list"] {
-    background: rgba(15, 23, 42, 0.4) !important;
-    backdrop-filter: blur(10px) !important;
+    background: rgba(9, 21, 43, 0.75) !important;
+    backdrop-filter: blur(12px) !important;
     border-radius: 12px !important;
-    padding: 4px !important;
+    padding: 6px !important;
     gap: 8px !important;
-    border: 1px solid rgba(255, 255, 255, 0.05) !important;
+    border: 1px solid rgba(38, 198, 218, 0.2) !important;
 }
 
 .stTabs [data-baseweb="tab"] {
     color: #94a3b8 !important;
     border-radius: 8px !important;
-    padding: 8px 16px !important;
-    font-weight: 500 !important;
+    padding: 8px 18px !important;
+    font-weight: 600 !important;
     border: none !important;
     transition: all 0.2s ease !important;
 }
 
 .stTabs [aria-selected="true"] {
-    background: rgba(16, 185, 129, 0.15) !important;
-    color: #34d399 !important;
-    border: 1px solid rgba(16, 185, 129, 0.3) !important;
+    background: linear-gradient(135deg, #1aa3b8 0%, #26c6da 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 14px rgba(38, 198, 218, 0.4) !important;
+    border: none !important;
 }
 
-/* 6. Tablas de Datos Estilizadas y Efecto Hover Teal */
+/* Botones principales estilo MIVO Cyan */
+button[kind="primary"], .stButton > button {
+    background: linear-gradient(135deg, #1896a8 0%, #26c6da 100%) !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    border: none !important;
+    border-radius: 8px !important;
+    box-shadow: 0 4px 12px rgba(38, 198, 218, 0.25) !important;
+    transition: all 0.2s ease !important;
+}
+
+button[kind="primary"]:hover, .stButton > button:hover {
+    background: linear-gradient(135deg, #20abbf 0%, #3fe1f3 100%) !important;
+    box-shadow: 0 6px 18px rgba(38, 198, 218, 0.45) !important;
+    transform: translateY(-1px);
+}
+
+/* 6. Tablas de Datos Estilizadas y Efecto Hover Cian/Teal */
 [data-testid="stDataFrame"] {
-    background: rgba(30, 41, 59, 0.35) !important;
+    background: rgba(13, 27, 51, 0.6) !important;
     backdrop-filter: blur(12px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid rgba(38, 198, 218, 0.18) !important;
     border-radius: 14px !important;
     overflow: hidden !important;
 }
@@ -206,14 +231,43 @@ st.markdown("""
 }
 .badge-pfizer { background: rgba(59, 130, 246, 0.18); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
 .badge-novartis { background: rgba(139, 92, 246, 0.18); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.3); }
-.badge-leti { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+.badge-leti { background: rgba(38, 198, 218, 0.18); color: #26c6da; border: 1px solid rgba(38, 198, 218, 0.3); }
 .badge-calox { background: rgba(249, 115, 22, 0.18); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.3); }
 .badge-other { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25); }
 
-/* Fila interactiva con resplandor teal */
+/* 7b. Contraste y legibilidad: encabezado, etiquetas, sidebar y pestañas */
+[data-testid="stHeader"] {
+    background: rgba(7, 16, 33, 0.85) !important;
+    backdrop-filter: blur(10px) !important;
+    border-bottom: 1px solid rgba(38, 198, 218, 0.15) !important;
+}
+[data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3,
+[data-testid="stSidebar"] [data-testid="stHeading"] * {
+    color: #ffffff !important;
+}
+[data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label,
+.stRadio label p, .stCheckbox label p, [data-testid="stSidebar"] label {
+    color: #cbd5e1 !important;
+    font-weight: 600 !important;
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { color: #e2e8f0 !important; }
+[data-testid="stSidebar"] hr { border-color: rgba(38, 198, 218, 0.2) !important; }
+.stTabs [data-baseweb="tab"] p { color: inherit !important; }
+.stTabs [data-baseweb="tab"]:hover { color: #ffffff !important; background: rgba(38, 198, 218, 0.12) !important; }
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none !important; }
+h1, h2, h3, h4, h5, h6 { color: #ffffff !important; }
+[data-testid="stCaptionContainer"], .stCaption { color: #94a3b8 !important; }
+[data-testid="stPlotlyChart"] {
+    background: #091428;
+    border: 1px solid rgba(38, 198, 218, 0.15);
+    border-radius: 14px;
+    padding: 6px;
+}
+
+/* Fila interactiva con resplandor cian */
 .table-glass-row:hover {
-    background: rgba(13, 148, 136, 0.15) !important;
-    box-shadow: inset 0px 0px 8px rgba(13, 148, 136, 0.3) !important;
+    background: rgba(38, 198, 218, 0.15) !important;
+    box-shadow: inset 0px 0px 8px rgba(38, 198, 218, 0.3) !important;
     cursor: pointer;
 }
 
@@ -272,8 +326,27 @@ st.markdown("""
 def get_db_engine():
     if "mysql" in st.secrets:
         cfg = st.secrets["mysql"]
-        url = f"mysql+pymysql://{cfg['user']}:{cfg['password']}@{cfg['host']}:{cfg['port']}/{cfg['database']}"
-        return create_engine(url, pool_recycle=3600)
+        # URL.create escapa correctamente contraseñas con caracteres especiales (%, ^, *, {, etc.)
+        from sqlalchemy.engine import URL
+        url = URL.create(
+            "mysql+pymysql",
+            username=cfg["user"],
+            password=cfg["password"],
+            host=cfg["host"],
+            port=int(cfg["port"]),
+            database=cfg["database"],
+        )
+        # pool_pre_ping: verifica la conexión antes de usarla y reconecta si el servidor la cerró por inactividad.
+        # pool_recycle: renueva conexiones cada 4 min (por debajo del wait_timeout típico de hosting compartido).
+        return create_engine(
+            url,
+            pool_pre_ping=True,
+            pool_recycle=240,
+            pool_size=5,
+            max_overflow=5,
+            pool_timeout=30,
+            connect_args={"connect_timeout": 15, "read_timeout": 120, "write_timeout": 120},
+        )
     return None
 
 # --- Generador de Datos Mock de Simulación Normalizado ---
@@ -281,7 +354,7 @@ def get_db_engine():
 def generar_datos_prueba():
     hoy = datetime.now().date()
     
-    # 1. Maestro Sucursales (con Zona y Código de 4 chars) - Grupo Farma Center / Farmacia La Corina
+    # 1. Maestro Sucursales (con Zona y Código de 4 chars) - Grupo Farmamivo / Farmacia La Corina
     sucursales = [
         {"id_sucursal": 1, "codigo_sucursal": "F001", "nombre": "Farmacia La Corina (Sede Principal)", "ciudad": "Puerto Cabello", "zona": "Carabobo"},
         {"id_sucursal": 2, "codigo_sucursal": "F002", "nombre": "Farmacia La corina 2", "ciudad": "Puerto Cabello", "zona": "Carabobo"},
@@ -775,17 +848,17 @@ with col_logo:
         st.image(RUTA_LOGO, use_container_width=True)
     else:
         st.markdown("""
-        <div style="background: rgba(16, 185, 129, 0.15); border: 2px solid #10b981; border-radius: 14px; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; font-size: 2rem; box-shadow: 0 0 15px rgba(16,185,129,0.3);">
-            ➕
+        <div style="background: linear-gradient(135deg, #1aa3b8 0%, #26c6da 100%); border: 2px solid rgba(255,255,255,0.25); border-radius: 14px; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; font-size: 2rem; box-shadow: 0 4px 18px rgba(38,198,218,0.45);">
+            💊
         </div>
         """, unsafe_allow_html=True)
 with col_titulo:
     st.markdown(f"""
     <div style="display: flex; flex-direction: column; justify-content: center;">
-        <h1 style="margin: 0; padding: 0; font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; color: #ffffff;">
+        <h1 style="margin: 0; padding: 0; font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; color: #ffffff; text-shadow: 0 2px 10px rgba(0,0,0,0.3);">
             {NOMBRE_EMPRESA}
         </h1>
-        <p style="margin: 2px 0 0 0; padding: 0; font-size: 0.88rem; color: #94a3b8; font-weight: 500;">
+        <p style="margin: 2px 0 0 0; padding: 0; font-size: 0.88rem; color: #38bdf8; font-weight: 600;">
             {SLOGAN_EMPRESA}
         </p>
     </div>
@@ -851,6 +924,11 @@ else:
             """
             df_catalogo_prod = pd.read_sql(text(sql_p), conn)
     except Exception as e:
+        # Descartar conexiones rotas para que el siguiente intento abra conexiones nuevas
+        try:
+            get_db_engine().dispose()
+        except Exception:
+            pass
         st.sidebar.error(f"Error MySQL: {e}")
         st.warning("⚠️ No se pudo conectar a MySQL en vivo. Activando datos de prueba.")
         datos = generar_datos_prueba()
@@ -888,15 +966,15 @@ ids_sucursales_zona = df_sucursales_filtradas["id_sucursal"].tolist()
 
 # 3. Selector de Fechas
 hoy = datetime.now().date()
-hace_6_meses = hoy - timedelta(days=180)
-rango_fecha = st.sidebar.date_input("Rango de Fechas:", value=(hace_6_meses, hoy), max_value=hoy)
+inicio_mes = hoy.replace(day=1)
+rango_fecha = st.sidebar.date_input("Rango de Fechas:", value=(inicio_mes, hoy), max_value=hoy)
 
 if isinstance(rango_fecha, (tuple, list)) and len(rango_fecha) == 2:
     f_ini, f_fin = rango_fecha
 elif isinstance(rango_fecha, (tuple, list)) and len(rango_fecha) == 1:
     f_ini = f_fin = rango_fecha[0]
 else:
-    f_ini, f_fin = hace_6_meses, hoy
+    f_ini, f_fin = inicio_mes, hoy
 
 st.sidebar.divider()
 st.sidebar.subheader("🎯 Filtros Maestros")
@@ -1695,16 +1773,25 @@ with tab_ventas:
         )
         st.plotly_chart(aplicar_estilo_farma(fig_evol), use_container_width=True)
 
-        # --- Nueva Sección: Evolución Mes a Mes de Ventas, Ticket Promedio y Operaciones ---
-        st.markdown("#### 📅 Evolución Mes a Mes: Facturación, Ticket Promedio y Operaciones")
+        # --- Nueva Sección: Evolución de Ventas, Ticket Promedio y Operaciones (granularidad adaptativa) ---
         df_v_mes = df_v_dia.copy()
-        df_v_mes["periodo_mes"] = pd.to_datetime(df_v_mes["fecha"]).dt.to_period("M").astype(str)
+        _fechas_v = pd.to_datetime(df_v_mes["fecha"])
+        vista_diaria = _fechas_v.dt.to_period("M").nunique() < 2
+        _fmt_periodo = (lambda s: pd.to_datetime(s).dt.strftime("%d/%m")) if vista_diaria \
+            else (lambda s: pd.to_datetime(s).dt.to_period("M").astype(str))
+        lbl_periodo = "Día" if vista_diaria else "Mes"
+        if vista_diaria:
+            st.markdown("#### 📅 Evolución Día a Día: Facturación, Ticket Promedio y Operaciones")
+        else:
+            st.markdown("#### 📅 Evolución Mes a Mes: Facturación, Ticket Promedio y Operaciones")
+        df_v_mes["periodo_mes"] = _fmt_periodo(df_v_mes["fecha"])
+        df_v_mes["_orden"] = _fechas_v.dt.to_period("D" if vista_diaria else "M").astype(str)
 
-        # Vincular unidades vendidas por mes desde df_v_prod si no están en df_v_mes
+        # Vincular unidades vendidas por periodo desde df_v_prod si no están en df_v_mes
         if "unidades_vendidas" not in df_v_mes.columns:
             if not df_v_prod.empty:
                 df_v_prod_copy = df_v_prod.copy()
-                df_v_prod_copy["periodo_mes"] = pd.to_datetime(df_v_prod_copy["fecha"]).dt.to_period("M").astype(str)
+                df_v_prod_copy["periodo_mes"] = _fmt_periodo(df_v_prod_copy["fecha"])
                 df_uds_mes = df_v_prod_copy.groupby("periodo_mes")["unidades_vendidas"].sum().reset_index()
             else:
                 df_uds_mes = pd.DataFrame(columns=["periodo_mes", "unidades_vendidas"])
@@ -1719,8 +1806,9 @@ with tab_ventas:
             numero_operaciones=("numero_operaciones", "sum"),
             operaciones_contado=("operaciones_contado", "sum"),
             operaciones_credito=("operaciones_credito", "sum"),
-            operaciones_cashea=("operaciones_cashea", "sum") if "operaciones_cashea" in df_v_mes.columns else ("numero_operaciones", lambda x: 0)
-        ).reset_index().sort_values("periodo_mes")
+            operaciones_cashea=("operaciones_cashea", "sum") if "operaciones_cashea" in df_v_mes.columns else ("numero_operaciones", lambda x: 0),
+            _orden=("_orden", "min")
+        ).reset_index().sort_values("_orden")
 
         if not df_uds_mes.empty:
             df_mes_agg = df_mes_agg.merge(df_uds_mes, on="periodo_mes", how="left")
@@ -1746,9 +1834,9 @@ with tab_ventas:
                         x=df_mes_agg["periodo_mes"],
                         y=df_mes_agg["total_facturado"],
                         name="Facturación Total ($)",
-                        marker_color="#2b5876",
+                        marker_color="#26c6da",
                         customdata=df_mes_agg["unidades_vendidas"],
-                        hovertemplate="<b>Mes:</b> %{x}<br><b>Venta Total:</b> $%{y:,.2f}<br><b>Unidades:</b> %{customdata:,} uds<extra></extra>"
+                        hovertemplate=f"<b>{lbl_periodo}:</b> %{{x}}<br><b>Venta Total:</b> $%{{y:,.2f}}<br><b>Unidades:</b> %{{customdata:,}} uds<extra></extra>"
                     ),
                     secondary_y=False
                 )
@@ -1759,10 +1847,10 @@ with tab_ventas:
                         x=df_mes_agg["periodo_mes"],
                         y=df_mes_agg["ticket_promedio"],
                         name="Ticket Promedio ($)",
-                        mode="lines+markers+text",
+                        mode="lines+markers" if vista_diaria else "lines+markers+text",
                         text=[f"${v:.2f}" for v in df_mes_agg["ticket_promedio"]],
                         textposition="top center",
-                        line=dict(color="#e67e22", width=3),
+                        line=dict(color="#f59e0b", width=3),
                         marker=dict(size=8),
                         hovertemplate="<b>Ticket Promedio:</b> $%{y:,.2f}<extra></extra>"
                     ),
@@ -1776,7 +1864,7 @@ with tab_ventas:
                         y=df_mes_agg["numero_operaciones"],
                         name="Nº Operaciones",
                         mode="lines+markers",
-                        line=dict(color="#9b59b6", width=2, dash="dot"),
+                        line=dict(color="#a78bfa", width=2, dash="dot"),
                         marker=dict(size=7, symbol="square"),
                         hovertemplate="<b>Operaciones:</b> %{y:,}<extra></extra>"
                     ),
@@ -1784,28 +1872,25 @@ with tab_ventas:
                 )
 
                 fig_mes.update_layout(
-                    title="Tendencia Mensual: Facturación vs Ticket Promedio y Operaciones",
+                    title=f"Tendencia {'Diaria' if vista_diaria else 'Mensual'}: Facturación vs Ticket Promedio y Operaciones",
                     hovermode="x unified",
-                    xaxis_title="Mes (Año-Mes)",
-                    plot_bgcolor="#5a6876",
-                    paper_bgcolor="#475564",
-                    font=dict(color="#f1f5f9"),
-                    margin=dict(l=40, r=40, t=50, b=40),
-                    legend=dict(orientation="h", yanchor="bottom", y=1.05, xanchor="center", x=0.5),
-                    xaxis=dict(gridcolor="rgba(255, 255, 255, 0.08)", linecolor="rgba(255, 255, 255, 0.15)"),
-                    yaxis=dict(title="Monto Facturado ($) / Operaciones", gridcolor="rgba(255, 255, 255, 0.08)", linecolor="rgba(255, 255, 255, 0.15)"),
+                    xaxis_title="Día (dd/mm)" if vista_diaria else "Mes (Año-Mes)",
+                    margin=dict(l=40, r=40, t=80, b=40),
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                    xaxis=dict(type="category"),
+                    yaxis=dict(title="Monto Facturado ($) / Operaciones"),
                     yaxis2=dict(title="Ticket Promedio ($)", overlaying="y", side="right", showgrid=False)
                 )
                 st.plotly_chart(aplicar_estilo_farma(fig_mes), use_container_width=True)
 
             with col_m_metr:
-                st.markdown("##### 📌 Desglose Mensual")
+                st.markdown(f"##### 📌 Desglose {'Diario' if vista_diaria else 'Mensual'}")
                 st.dataframe(
                     df_mes_agg[["periodo_mes", "total_facturado", "ticket_promedio", "numero_operaciones", "unidades_vendidas"]],
                     use_container_width=True,
                     hide_index=True,
                     column_config={
-                        "periodo_mes": "Mes",
+                        "periodo_mes": lbl_periodo,
                         "total_facturado": st.column_config.NumberColumn("Ventas ($)", format="$%.2f"),
                         "ticket_promedio": st.column_config.NumberColumn("Ticket Prom.", format="$%.2f"),
                         "numero_operaciones": st.column_config.NumberColumn("Tickets", format="%d"),

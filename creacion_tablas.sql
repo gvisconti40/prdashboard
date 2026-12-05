@@ -23,13 +23,16 @@ CREATE TABLE IF NOT EXISTS maestro_lineas (
     fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
--- 3. TABLA MAESTRA: SUBLÍNEAS DE PRODUCTOS
+-- 3. TABLA MAESTRA: SUBLÍNEAS DE PRODUCTOS (Origen VFP: SUB_LIN.DBF)
 CREATE TABLE IF NOT EXISTS maestro_sublineas (
     id_sublinea INT AUTO_INCREMENT PRIMARY KEY,
-    codigo_sublinea VARCHAR(6) NOT NULL UNIQUE,          -- Código de sublínea de 6 caracteres (Ej: SL001)
-    descripcion_sublinea VARCHAR(100) NOT NULL,          -- Descripción de la sublínea
-    id_linea INT NULL,                                   -- Opcional enlace a la línea padre
+    codigo_sublinea VARCHAR(6) NOT NULL,                 -- CO_SUBL: Código de sublínea de 6 caracteres
+    descripcion_sublinea VARCHAR(100) NOT NULL,          -- SUBL_DES: Descripción de la sublínea (hasta 60 en VFP)
+    id_linea INT NULL,                                   -- CO_LIN: Enlace a maestro_lineas
+    movil TINYINT(1) NOT NULL DEFAULT 0,                 -- MOVIL: Indicador lógico de Profit Plus
     fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_linea_sublinea (id_linea, codigo_sublinea),
+    INDEX idx_codigo_sublinea (codigo_sublinea),
     FOREIGN KEY (id_linea) REFERENCES maestro_lineas(id_linea) ON UPDATE CASCADE ON DELETE SET NULL
 );
 
@@ -38,6 +41,23 @@ CREATE TABLE IF NOT EXISTS maestro_laboratorios (
     id_laboratorio INT AUTO_INCREMENT PRIMARY KEY,
     codigo_laboratorio VARCHAR(6) NOT NULL UNIQUE, -- Código de laboratorio de 6 caracteres (Ej: LAB001, PFIZER)
     nombre_laboratorio VARCHAR(120) NOT NULL,       -- Ej: Pfizer, Bayer, Calox, Leti, Genven, Merck
+    fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- 4.1 TABLA MAESTRA: CATEGORÍAS DE ARTÍCULOS (Origen VFP: CAT_ART.DBF)
+CREATE TABLE IF NOT EXISTS maestro_categorias (
+    id_categoria INT AUTO_INCREMENT PRIMARY KEY,
+    codigo_categoria VARCHAR(6) NOT NULL UNIQUE,    -- CAT_ART.CO_CAT
+    descripcion_categoria VARCHAR(100) NOT NULL,    -- CAT_ART.CAT_DES
+    movil TINYINT(1) NOT NULL DEFAULT 0,            -- CAT_ART.MOVIL
+    fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- 4.2 TABLA MAESTRA: PRINCIPIOS ACTIVOS (Estructura similar a maestro_lineas)
+CREATE TABLE IF NOT EXISTS maestro_principios_activos (
+    id_principio_activo INT AUTO_INCREMENT PRIMARY KEY,
+    codigo_principio_activo VARCHAR(10) NOT NULL UNIQUE, -- Código único del principio activo
+    descripcion_principio_activo VARCHAR(150) NOT NULL,  -- Nombre del principio activo / compuesto farmacológico
     fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
@@ -111,17 +131,28 @@ CREATE TABLE IF NOT EXISTS maestro_productos (
     id_producto INT AUTO_INCREMENT PRIMARY KEY,
     codigo_articulo VARCHAR(30) NOT NULL UNIQUE,  -- Código interno de artículo de hasta 30 caracteres
     codigo_barras VARCHAR(50),                    -- Código de barras comercial (flexible, sin longitud mínima)
+    item VARCHAR(10) NULL DEFAULT NULL,           -- Campo ITEM de Profit Plus (art.item C(10))
     nombre_producto VARCHAR(150) NOT NULL,        -- Descripción del producto
     id_linea INT NOT NULL,                        -- Enlace al maestro de líneas
-    id_sublinea INT NULL DEFAULT 1,               -- Enlace al maestro de sublíneas
+    id_sublinea INT NULL DEFAULT NULL,            -- Enlace al maestro de sublíneas (SUB_LIN.DBF)
     id_laboratorio INT NOT NULL,                  -- Enlace al maestro de laboratorios
+    id_categoria INT NULL DEFAULT NULL,           -- Enlace al maestro de categorías (CAT_ART.DBF)
+    id_principio_activo INT NULL DEFAULT NULL,    -- Enlace opcional a maestro_principios_activos (puede ser NULL)
+    recipe BOOLEAN NOT NULL DEFAULT FALSE,        -- Indica si el artículo requiere récipe médico (0=No, 1=Sí)
+    precio_oferta DECIMAL(10, 2) NOT NULL DEFAULT 0.00, -- Precio promocional / de oferta del producto
+    fecha_desde DATE NULL DEFAULT NULL,           -- Fecha de inicio de vigencia de la oferta
+    fecha_hasta DATE NULL DEFAULT NULL,           -- Fecha de fin de vigencia de la oferta
     fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (id_linea) REFERENCES maestro_lineas(id_linea),
     FOREIGN KEY (id_sublinea) REFERENCES maestro_sublineas(id_sublinea),
     FOREIGN KEY (id_laboratorio) REFERENCES maestro_laboratorios(id_laboratorio),
+    FOREIGN KEY (id_categoria) REFERENCES maestro_categorias(id_categoria) ON UPDATE CASCADE ON DELETE SET NULL,
+    FOREIGN KEY (id_principio_activo) REFERENCES maestro_principios_activos(id_principio_activo) ON UPDATE CASCADE ON DELETE SET NULL,
     INDEX idx_prod_linea (id_linea),
     INDEX idx_prod_sublinea (id_sublinea),
     INDEX idx_prod_lab (id_laboratorio),
+    INDEX idx_prod_categoria (id_categoria),
+    INDEX idx_prod_principio_activo (id_principio_activo),
     INDEX idx_prod_barras (codigo_barras)
 );
 
@@ -153,6 +184,9 @@ CREATE TABLE IF NOT EXISTS kpi_inventario_sucursal (
     stock_minimo INT NOT NULL DEFAULT 0,          -- Umbral por farmacia
     costo_unitario DECIMAL(10, 2) NOT NULL DEFAULT 0.00,  -- Costo de adquisición/reposición
     precio_unitario DECIMAL(10, 2) NOT NULL DEFAULT 0.00, -- Precio de venta al público (PVP)
+    precio_oferta DECIMAL(10, 2) NOT NULL DEFAULT 0.00,   -- Precio de oferta por sucursal (prec_vta5)
+    fecha_desde DATE NULL DEFAULT NULL,                   -- Fecha inicio de oferta por sucursal (fe_des_p5)
+    fecha_hasta DATE NULL DEFAULT NULL,                   -- Fecha fin de oferta por sucursal (fe_has_p5)
     valor_total_inventario DECIMAL(12, 2) GENERATED ALWAYS AS (stock_actual * costo_unitario) STORED,
     valor_venta_inventario DECIMAL(12, 2) GENERATED ALWAYS AS (stock_actual * precio_unitario) STORED,
     ultima_actualizacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
