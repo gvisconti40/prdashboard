@@ -7,16 +7,16 @@ import plotly.express as px
 import plotly.graph_objects as go
 import plotly.io as pio
 
-# --- Configuración de Plantilla Visual Global para Gráficos (Paleta Oficial MIVO) ---
+# --- Configuración de Plantilla Visual Global para Gráficos (Tema Claro Corporativo) ---
 tema_farma = go.layout.Template()
-tema_farma.layout.plot_bgcolor = "#0d1b33"
-tema_farma.layout.paper_bgcolor = "#091428"
-tema_farma.layout.font = dict(color="#f1f5f9", family="Inter, sans-serif")
-tema_farma.layout.xaxis = dict(gridcolor="rgba(36, 173, 191, 0.12)", linecolor="rgba(36, 173, 191, 0.25)")
-tema_farma.layout.yaxis = dict(gridcolor="rgba(36, 173, 191, 0.12)", linecolor="rgba(36, 173, 191, 0.25)")
+tema_farma.layout.plot_bgcolor = "#ffffff"
+tema_farma.layout.paper_bgcolor = "#ffffff"
+tema_farma.layout.font = dict(color="#1e293b", family="Inter, sans-serif")
+tema_farma.layout.xaxis = dict(gridcolor="rgba(148, 163, 184, 0.22)", linecolor="#cbd5e1")
+tema_farma.layout.yaxis = dict(gridcolor="rgba(148, 163, 184, 0.22)", linecolor="#cbd5e1")
 tema_farma.layout.hoverlabel = dict(
-    bgcolor="rgba(12, 32, 69, 0.95)",
-    bordercolor="#26c6da",
+    bgcolor="rgba(15, 23, 42, 0.94)",
+    bordercolor="#0070e0",
     font=dict(color="#ffffff", size=13, family="Inter, sans-serif")
 )
 
@@ -27,24 +27,110 @@ def aplicar_estilo_farma(fig):
     if fig is None:
         return fig
     fig.update_layout(
-        plot_bgcolor="#0d1b33",
-        paper_bgcolor="#091428",
-        font=dict(color="#f1f5f9", family="Inter, sans-serif"),
+        plot_bgcolor="#ffffff",
+        paper_bgcolor="#ffffff",
+        font=dict(color="#1e293b", family="Inter, sans-serif"),
         hoverlabel=dict(
-            bgcolor="rgba(12, 32, 69, 0.95)",
-            bordercolor="#26c6da",
+            bgcolor="rgba(15, 23, 42, 0.94)",
+            bordercolor="#0070e0",
             font=dict(color="#ffffff", size=13, family="Inter, sans-serif")
         )
     )
     fig.update_layout(
-        title_font=dict(color="#ffffff", size=15, family="Inter, sans-serif"),
-        legend=dict(font=dict(color="#e2e8f0"), title_font=dict(color="#94a3b8"), bgcolor="rgba(0,0,0,0)")
+        title_font=dict(color="#0f172a", size=15, family="Inter, sans-serif"),
+        legend=dict(font=dict(color="#334155"), title_font=dict(color="#64748b"), bgcolor="rgba(255,255,255,0)")
     )
-    fig.update_xaxes(gridcolor="rgba(36, 173, 191, 0.12)", linecolor="rgba(36, 173, 191, 0.25)",
-                     tickfont=dict(color="#cbd5e1"), title_font=dict(color="#cbd5e1"))
-    fig.update_yaxes(gridcolor="rgba(36, 173, 191, 0.12)", linecolor="rgba(36, 173, 191, 0.25)",
-                     tickfont=dict(color="#cbd5e1"), title_font=dict(color="#cbd5e1"))
+    fig.update_xaxes(gridcolor="rgba(148, 163, 184, 0.22)", linecolor="#cbd5e1",
+                     tickfont=dict(color="#475569"), title_font=dict(color="#334155"))
+    fig.update_yaxes(gridcolor="rgba(148, 163, 184, 0.22)", linecolor="#cbd5e1",
+                     tickfont=dict(color="#475569"), title_font=dict(color="#334155"))
     return fig
+
+# --- Helpers Visuales: Tarjetas KPI Blancas con Círculo de Color y Sparkline Dinámico ---
+ICONOS_KPI_SVG = {
+    "cart": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1.5"/><circle cx="20" cy="21" r="1.5"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>',
+    "box": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+    "coins": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>',
+    "cash": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>',
+    "credit": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
+    "bolt": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+    "chart": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+    "ticket": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></svg>',
+    "bank": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 22 7 12 2"/><line x1="4" y1="22" x2="20" y2="22"/><line x1="6" y1="18" x2="6" y2="10"/><line x1="10" y1="18" x2="10" y2="10"/><line x1="14" y1="18" x2="14" y2="10"/><line x1="18" y1="18" x2="18" y2="10"/></svg>',
+    "alert": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    "trend": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>',
+    "bulb": '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>',
+}
+
+def generar_sparkline_svg(valores, color_hex, grad_id, tipo="linea", altura=40):
+    vals = [float(v) for v in (valores or []) if pd.notna(v)]
+    if tipo == "barras":
+        if len(vals) < 4:
+            vals = [12, 18, 24, 30, 42, 55, 68, 82, 95]
+        else:
+            vals = vals[-9:]
+        vmax = max(vals) if max(vals) > 0 else 1.0
+        n = len(vals)
+        bw = 11
+        gap = 5
+        total_w = n * (bw + gap)
+        start_x = max(4, 216 - total_w)
+        rects = []
+        for idx, v in enumerate(vals):
+            h = max(4.0, (v / vmax) * (altura - 6))
+            x = start_x + idx * (bw + gap)
+            y = altura - h
+            op = round(0.28 + 0.72 * ((idx + 1) / n), 2)
+            rects.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{bw}" height="{h:.1f}" rx="2.5" fill="{color_hex}" fill-opacity="{op}"/>')
+        return f'<svg class="kpi-spark-full" viewBox="0 0 220 {altura}" preserveAspectRatio="none">{"".join(rects)}</svg>'
+
+    if len(vals) < 2:
+        vals = [18, 26, 22, 34, 31, 44, 49, 62]
+    else:
+        vals = vals[-14:]
+    vmin = min(vals)
+    vmax = max(vals)
+    rango = (vmax - vmin) if (vmax - vmin) > 0 else 1.0
+    n = len(vals)
+    pts = []
+    for idx, v in enumerate(vals):
+        x = 4 + (212.0 * idx / max(1, n - 1))
+        y = (altura - 7) - ((v - vmin) / rango) * (altura - 14)
+        pts.append((x, y))
+    poly_pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+    area_pts = f"4,{altura} " + poly_pts + f" 216,{altura}"
+    dots = "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.2" fill="{color_hex}" stroke="#ffffff" stroke-width="0.9"/>' for x, y in pts)
+    return (
+        f'<svg class="kpi-spark-full" viewBox="0 0 220 {altura}" preserveAspectRatio="none">'
+        f'<defs><linearGradient id="{grad_id}" x1="0" y1="0" x2="0" y2="1">'
+        f'<stop offset="0%" stop-color="{color_hex}" stop-opacity="0.26"/>'
+        f'<stop offset="100%" stop-color="{color_hex}" stop-opacity="0.01"/>'
+        f'</linearGradient></defs>'
+        f'<polygon points="{area_pts}" fill="url(#{grad_id})"/>'
+        f'<polyline points="{poly_pts}" fill="none" stroke="{color_hex}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'{dots}'
+        f'</svg>'
+    )
+
+def render_kpi_card(titulo, valor, color_hex, icono_key="chart", subtexto="", subtexto_color="#16a34a", valores_spark=None, tipo_spark="linea", card_id="k", compacta=False):
+    ico = ICONOS_KPI_SVG.get(icono_key, ICONOS_KPI_SVG["chart"])
+    spark_h = 28 if compacta else 40
+    spark_svg = generar_sparkline_svg(valores_spark, color_hex, f"grad_{card_id}", tipo=tipo_spark, altura=spark_h)
+    cls_extra = " kpi-modern-compact" if compacta else ""
+    sub_html = f'<div class="kpi-modern-sub" style="color: {subtexto_color};">{subtexto}</div>' if subtexto else '<div class="kpi-modern-sub">&nbsp;</div>'
+    return (
+        f'<div class="kpi-modern-card{cls_extra}">'
+        f'<div class="kpi-modern-top">'
+        f'<div class="kpi-modern-circle" style="background: {color_hex}; box-shadow: 0 6px 14px {color_hex}44;">{ico}</div>'
+        f'<div class="kpi-modern-meta">'
+        f'<div class="kpi-modern-title">{titulo}</div>'
+        f'<div class="kpi-modern-value">{valor}</div>'
+        f'{sub_html}'
+        f'</div>'
+        f'</div>'
+        f'<div class="kpi-modern-chart">{spark_svg}</div>'
+        f'</div>'
+    )
 
 from sqlalchemy import create_engine, text
 from datetime import datetime, timedelta
@@ -68,159 +154,329 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --- Inyección de Estilos de Diseño Avanzados: MIVO Dark Blue & Cyan UI Theme ---
+# --- Inyección de Estilos: Tema Claro Corporativo + Tarjetas Degradadas Vibrantes ---
 st.markdown("""
 <style>
-/* 1. Fondo base degradado azul marino MIVO (#091428 a #102447) */
+/* 1. Fondo general claro limpio (#f4f7fb) */
 .stApp {
-    background: radial-gradient(circle at 15% 20%, #132d56 0%, #0c1c38 50%, #071021 100%) !important;
-    color: #e2e8f0;
+    background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%) !important;
+    color: #0f172a;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-/* 2. Barra lateral estilo MIVO Software con degradado azul oscuro corporativo */
+/* 2. Barra lateral azul oscuro corporativo MIVO con contraste nítido */
 [data-testid="stSidebar"] {
     background: linear-gradient(180deg, #132847 0%, #0c1c38 45%, #081427 100%) !important;
-    backdrop-filter: blur(18px) !important;
-    -webkit-backdrop-filter: blur(18px) !important;
-    border-right: 1px solid rgba(38, 198, 218, 0.15) !important;
+    border-right: 1px solid rgba(15, 23, 42, 0.12) !important;
     min-width: 280px !important;
     max-width: 310px !important;
 }
+[data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3,
+[data-testid="stSidebar"] [data-testid="stHeading"] * {
+    color: #ffffff !important;
+}
+[data-testid="stSidebar"] label,
+[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
+[data-testid="stSidebar"] .stRadio label p,
+[data-testid="stSidebar"] .stCheckbox label p {
+    color: #cbd5e1 !important;
+    font-weight: 600 !important;
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { color: #e2e8f0 !important; }
+[data-testid="stSidebar"] hr { border-color: rgba(38, 198, 218, 0.22) !important; }
 
-/* 3. Tarjetas KPI Blancas / Clean Glassmorphism */
-.kpi-card-white {
-    background: #ffffff !important;
-    border-radius: 14px !important;
-    padding: 16px 18px !important;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), 0 1px 3px rgba(0, 0, 0, 0.15) !important;
+/* 3. Encabezado superior y tipografía principal en tema claro */
+[data-testid="stHeader"] {
+    background: rgba(248, 250, 252, 0.88) !important;
+    backdrop-filter: blur(10px) !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+}
+.stMain h1, .stMain h2, .stMain h3, .stMain h4, .stMain h5, .stMain h6 {
+    color: #0f172a !important;
+}
+.stMain [data-testid="stWidgetLabel"] p,
+.stMain [data-testid="stWidgetLabel"] label,
+.stMain .stRadio label p,
+.stMain .stCheckbox label p {
+    color: #334155 !important;
+    font-weight: 600 !important;
+}
+[data-testid="stCaptionContainer"], .stCaption { color: #64748b !important; }
+
+/* 4. Botones de Navegación Superior con Degradados Vibrantes (Estilo Ejecutivo) */
+.st-key-nav_ventas button,
+.st-key-nav_compras button,
+.st-key-nav_finanzas button,
+.st-key-nav_inventario button,
+.st-key-nav_vendedores button,
+.st-key-nav_sugerencias button {
+    min-height: 66px !important;
+    border-radius: 16px !important;
+    padding: 12px 16px !important;
+    border: 2px solid transparent !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    font-size: 0.94rem !important;
+    letter-spacing: 0.01em !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    text-align: left !important;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease !important;
+    position: relative !important;
+}
+.st-key-nav_ventas button p,
+.st-key-nav_compras button p,
+.st-key-nav_finanzas button p,
+.st-key-nav_inventario button p,
+.st-key-nav_vendedores button p,
+.st-key-nav_sugerencias button p {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    font-size: 0.93rem !important;
+    margin: 0 !important;
+}
+.st-key-nav_ventas button::after,
+.st-key-nav_compras button::after,
+.st-key-nav_finanzas button::after,
+.st-key-nav_inventario button::after,
+.st-key-nav_vendedores button::after,
+.st-key-nav_sugerencias button::after {
+    content: "›";
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    font-size: 1.1rem;
+    font-weight: 800;
+    line-height: 1;
+    margin-left: 8px;
+}
+.st-key-nav_ventas button:hover,
+.st-key-nav_compras button:hover,
+.st-key-nav_finanzas button:hover,
+.st-key-nav_inventario button:hover,
+.st-key-nav_vendedores button:hover,
+.st-key-nav_sugerencias button:hover {
+    transform: translateY(-2px) !important;
+    filter: brightness(1.05) !important;
+}
+
+/* Degradado individual de cada módulo */
+.st-key-nav_ventas button {
+    background: linear-gradient(135deg, #2596ff 0%, #0066d6 100%) !important;
+    box-shadow: 0 6px 18px rgba(0, 112, 224, 0.30) !important;
+}
+.st-key-nav_compras button {
+    background: linear-gradient(135deg, #34d375 0%, #16a34a 100%) !important;
+    box-shadow: 0 6px 18px rgba(22, 163, 74, 0.28) !important;
+}
+.st-key-nav_finanzas button {
+    background: linear-gradient(135deg, #a855f7 0%, #7e22ce 100%) !important;
+    box-shadow: 0 6px 18px rgba(126, 34, 206, 0.28) !important;
+}
+.st-key-nav_inventario button {
+    background: linear-gradient(135deg, #22d3ee 0%, #0284c7 100%) !important;
+    box-shadow: 0 6px 18px rgba(2, 132, 199, 0.28) !important;
+}
+.st-key-nav_vendedores button {
+    background: linear-gradient(135deg, #5b5bd6 0%, #312e81 100%) !important;
+    box-shadow: 0 6px 18px rgba(49, 46, 129, 0.28) !important;
+}
+.st-key-nav_sugerencias button {
+    background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%) !important;
+    box-shadow: 0 6px 18px rgba(234, 88, 12, 0.28) !important;
+}
+
+/* Botón primario activo dentro de la navegación */
+.st-key-nav_ventas button[kind="primary"],
+.st-key-nav_compras button[kind="primary"],
+.st-key-nav_finanzas button[kind="primary"],
+.st-key-nav_inventario button[kind="primary"],
+.st-key-nav_vendedores button[kind="primary"],
+.st-key-nav_sugerencias button[kind="primary"] {
+    border: 2.5px solid #ffffff !important;
+    outline: 3px solid rgba(15, 23, 42, 0.16) !important;
+    transform: translateY(-2px) !important;
+}
+
+/* 5. Tarjetas KPI Blancas Modernas con Círculo de Color y Sparkline Completo */
+.kpi-modern-card {
+    background: #ffffff;
+    border-radius: 16px;
+    border: 1px solid #e2e8f0;
+    padding: 16px 16px 0 16px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    min-height: 110px;
-    position: relative;
+    min-height: 146px;
     overflow: hidden;
-    border-left: 4px solid #26c6da !important;
     transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.kpi-card-white:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(38, 198, 218, 0.25) !important;
-}
-
-.kpi-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
     margin-bottom: 6px;
 }
-
-.kpi-title {
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: #475569;
-    letter-spacing: 0.02em;
+.kpi-modern-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.10);
 }
-
-.kpi-icon-badge {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
+.kpi-modern-top {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+}
+.kpi-modern-circle {
+    width: 50px;
+    height: 50px;
+    min-width: 50px;
+    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.95rem;
 }
-
-.kpi-value {
-    font-size: 1.65rem;
-    font-weight: 800;
-    color: #0c2045;
-    line-height: 1.2;
-}
-
-.kpi-subtext {
-    font-size: 0.74rem;
-    font-weight: 600;
-    margin-top: 4px;
+.kpi-modern-meta {
     display: flex;
-    align-items: center;
-    gap: 4px;
+    flex-direction: column;
+    min-width: 0;
+}
+.kpi-modern-title {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #475569;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.kpi-modern-value {
+    font-size: 1.52rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.kpi-modern-sub {
+    font-size: 0.76rem;
+    font-weight: 600;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.kpi-modern-chart {
+    margin: 8px -16px 0 -16px;
+    line-height: 0;
+}
+.kpi-spark-full {
+    width: 100%;
+    height: 40px;
+    display: block;
 }
 
-.kpi-sparkline {
-    position: absolute;
-    bottom: 8px;
-    right: 12px;
-    opacity: 0.7;
+/* Variante compacta para filas de 5 a 7 tarjetas dentro de cada módulo */
+.kpi-modern-compact {
+    padding: 12px 12px 0 12px;
+    min-height: 118px;
+}
+.kpi-modern-compact .kpi-modern-top {
+    gap: 9px;
+}
+.kpi-modern-compact .kpi-modern-circle {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+}
+.kpi-modern-compact .kpi-modern-circle svg {
+    width: 19px;
+    height: 19px;
+}
+.kpi-modern-compact .kpi-modern-title {
+    font-size: 0.75rem;
+}
+.kpi-modern-compact .kpi-modern-value {
+    font-size: 1.24rem;
+}
+.kpi-modern-compact .kpi-modern-sub {
+    font-size: 0.70rem;
+}
+.kpi-modern-compact .kpi-modern-chart {
+    margin: 6px -12px 0 -12px;
+}
+.kpi-modern-compact .kpi-spark-full {
+    height: 28px;
 }
 
-/* 4. Paneles y Contenedores Glassmorphism Azul MIVO */
-.panel-dark-glass {
-    background: linear-gradient(135deg, rgba(16, 36, 71, 0.82) 0%, rgba(9, 23, 48, 0.88) 100%) !important;
-    backdrop-filter: blur(14px) !important;
-    -webkit-backdrop-filter: blur(14px) !important;
-    border: 1px solid rgba(38, 198, 218, 0.16) !important;
-    border-radius: 16px !important;
-    padding: 18px 20px !important;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35) !important;
-    margin-bottom: 20px;
+/* 6. Métricas nativas st.metric en tarjeta blanca limpia */
+[data-testid="stMetric"] {
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 14px !important;
+    padding: 14px 16px !important;
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.05) !important;
 }
+[data-testid="stMetricLabel"] p { color: #475569 !important; font-weight: 600 !important; }
+[data-testid="stMetricValue"] { color: #0f172a !important; font-weight: 800 !important; }
 
-/* 5. Estilos de Pestañas y Navegación Inspirados en MIVO */
+/* 7. Sub-pestañas internas en modo claro */
 .stTabs [data-baseweb="tab-list"] {
-    background: rgba(9, 21, 43, 0.75) !important;
-    backdrop-filter: blur(12px) !important;
+    background: #ffffff !important;
     border-radius: 12px !important;
-    padding: 6px !important;
-    gap: 8px !important;
-    border: 1px solid rgba(38, 198, 218, 0.2) !important;
+    padding: 5px !important;
+    gap: 6px !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
 }
-
 .stTabs [data-baseweb="tab"] {
-    color: #94a3b8 !important;
+    color: #475569 !important;
     border-radius: 8px !important;
-    padding: 8px 18px !important;
+    padding: 7px 16px !important;
     font-weight: 600 !important;
     border: none !important;
     transition: all 0.2s ease !important;
 }
-
+.stTabs [data-baseweb="tab"] p { color: inherit !important; }
+.stTabs [data-baseweb="tab"]:hover { color: #0f172a !important; background: #f1f5f9 !important; }
 .stTabs [aria-selected="true"] {
-    background: linear-gradient(135deg, #1aa3b8 0%, #26c6da 100%) !important;
+    background: linear-gradient(135deg, #2596ff 0%, #0070e0 100%) !important;
     color: #ffffff !important;
-    box-shadow: 0 4px 14px rgba(38, 198, 218, 0.4) !important;
+    box-shadow: 0 4px 12px rgba(0, 112, 224, 0.28) !important;
     border: none !important;
 }
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none !important; }
 
-/* Botones principales estilo MIVO Cyan */
-button[kind="primary"], .stButton > button {
+/* Botones estándar (ej. sidebar Refrescar Datos) */
+[data-testid="stSidebar"] .stButton > button {
     background: linear-gradient(135deg, #1896a8 0%, #26c6da 100%) !important;
     color: #ffffff !important;
     font-weight: 600 !important;
     border: none !important;
-    border-radius: 8px !important;
+    border-radius: 10px !important;
     box-shadow: 0 4px 12px rgba(38, 198, 218, 0.25) !important;
-    transition: all 0.2s ease !important;
 }
 
-button[kind="primary"]:hover, .stButton > button:hover {
-    background: linear-gradient(135deg, #20abbf 0%, #3fe1f3 100%) !important;
-    box-shadow: 0 6px 18px rgba(38, 198, 218, 0.45) !important;
-    transform: translateY(-1px);
-}
-
-/* 6. Tablas de Datos Estilizadas y Efecto Hover Cian/Teal */
+/* 8. Tablas, Gráficos y Contenedores en Tema Claro */
 [data-testid="stDataFrame"] {
-    background: rgba(13, 27, 51, 0.6) !important;
-    backdrop-filter: blur(12px) !important;
-    border: 1px solid rgba(38, 198, 218, 0.18) !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
     border-radius: 14px !important;
+    box-shadow: 0 3px 14px rgba(15, 23, 42, 0.05) !important;
     overflow: hidden !important;
 }
+[data-testid="stPlotlyChart"] {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 8px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
 
-/* 7. Chips / Badges Personalizados */
+/* 9. Chips / Badges Personalizados (Tema Claro) */
 .badge-lab {
     display: inline-block;
     padding: 3px 10px;
@@ -229,97 +485,37 @@ button[kind="primary"]:hover, .stButton > button:hover {
     font-weight: 600;
     letter-spacing: 0.02em;
 }
-.badge-pfizer { background: rgba(59, 130, 246, 0.18); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
-.badge-novartis { background: rgba(139, 92, 246, 0.18); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.3); }
-.badge-leti { background: rgba(38, 198, 218, 0.18); color: #26c6da; border: 1px solid rgba(38, 198, 218, 0.3); }
-.badge-calox { background: rgba(249, 115, 22, 0.18); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.3); }
-.badge-other { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25); }
+.badge-pfizer { background: #dbeafe; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.badge-novartis { background: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe; }
+.badge-leti { background: #cffafe; color: #0e7490; border: 1px solid #a5f3fc; }
+.badge-calox { background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; }
+.badge-other { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
 
-/* 7b. Contraste y legibilidad: encabezado, etiquetas, sidebar y pestañas */
-[data-testid="stHeader"] {
-    background: rgba(7, 16, 33, 0.85) !important;
-    backdrop-filter: blur(10px) !important;
-    border-bottom: 1px solid rgba(38, 198, 218, 0.15) !important;
-}
-[data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3,
-[data-testid="stSidebar"] [data-testid="stHeading"] * {
-    color: #ffffff !important;
-}
-[data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label,
-.stRadio label p, .stCheckbox label p, [data-testid="stSidebar"] label {
-    color: #cbd5e1 !important;
-    font-weight: 600 !important;
-}
-[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { color: #e2e8f0 !important; }
-[data-testid="stSidebar"] hr { border-color: rgba(38, 198, 218, 0.2) !important; }
-.stTabs [data-baseweb="tab"] p { color: inherit !important; }
-.stTabs [data-baseweb="tab"]:hover { color: #ffffff !important; background: rgba(38, 198, 218, 0.12) !important; }
-.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none !important; }
-h1, h2, h3, h4, h5, h6 { color: #ffffff !important; }
-[data-testid="stCaptionContainer"], .stCaption { color: #94a3b8 !important; }
-[data-testid="stPlotlyChart"] {
-    background: #091428;
-    border: 1px solid rgba(38, 198, 218, 0.15);
-    border-radius: 14px;
-    padding: 6px;
-}
-
-/* Fila interactiva con resplandor cian */
-.table-glass-row:hover {
-    background: rgba(38, 198, 218, 0.15) !important;
-    box-shadow: inset 0px 0px 8px rgba(38, 198, 218, 0.3) !important;
-    cursor: pointer;
-}
-
-/* 8. ADAPTACIONES RESPONSIVAS EXCLUSIVAS PARA TELÉFONO / MÓVIL (< 768px) */
+/* 10. Adaptaciones Responsivas (< 768px) */
 @media (max-width: 768px) {
-    /* En móviles, transformar las 6 columnas en una cuadrícula flexible de 2 columnas */
     [data-testid="stHorizontalBlock"] {
         flex-wrap: wrap !important;
-        gap: 12px !important;
+        gap: 10px !important;
     }
-    
     [data-testid="column"] {
-        flex: 1 1 calc(50% - 12px) !important;
-        min-width: calc(50% - 12px) !important;
+        flex: 1 1 calc(50% - 10px) !important;
+        min-width: calc(50% - 10px) !important;
     }
-
-    /* Calibrar el tamaño de la tarjeta KPI en pantallas estrechas */
-    .kpi-card-white {
-        padding: 12px 14px !important;
-        min-height: 95px !important;
-    }
-
-    .kpi-value {
-        font-size: 1.35rem !important;
-    }
-
-    .kpi-title {
-        font-size: 0.74rem !important;
-    }
-
-    .kpi-sparkline {
-        width: 50px !important;
-        height: 18px !important;
-        bottom: 6px !important;
-        right: 8px !important;
-    }
-
-    /* Pestañas con desplazamiento táctil horizontal cómodo */
-    .stTabs [data-baseweb="tab-list"] {
-        overflow-x: auto !important;
-        white-space: nowrap !important;
-        padding-bottom: 6px !important;
-    }
-
-    /* Ajuste de márgenes en móviles */
-    .panel-dark-glass {
-        padding: 12px 14px !important;
-        border-radius: 12px !important;
-    }
+    .kpi-modern-value { font-size: 1.25rem !important; }
+    .kpi-modern-title { font-size: 0.74rem !important; }
 }
 </style>
 """, unsafe_allow_html=True)
+
+# --- Ventana de días para los gráficos diarios ---
+def calcular_corte_diario(serie_fechas, dias=31):
+    """Devuelve la fecha mínima a mostrar en gráficos diarios.
+    - Si todas las fechas están en un mismo mes: desde la primera fecha (mes completo, incluye el día 1).
+    - Si abarcan varios meses: los últimos `dias` días incluyendo la fecha máxima."""
+    fechas = pd.to_datetime(serie_fechas)
+    if fechas.dt.to_period("M").nunique() <= 1:
+        return fechas.min()
+    return fechas.max() - pd.Timedelta(days=dias - 1)
 
 # --- Conexión a MySQL en vivo ---
 @st.cache_resource
@@ -841,28 +1037,37 @@ def generar_datos_prueba():
         "cxp": df_cxp
     }
 
-# --- Encabezado Principal y Marca ---
-col_logo, col_titulo = st.columns([1, 8])
-with col_logo:
+# --- Encabezado de Marca en la Barra Lateral (Panel Izquierdo) ---
+with st.sidebar:
+    logo_html = ""
     if os.path.exists(RUTA_LOGO):
-        st.image(RUTA_LOGO, use_container_width=True)
+        import base64 as _b64_logo
+        with open(RUTA_LOGO, "rb") as _f_logo:
+            _logo_b64 = _b64_logo.b64encode(_f_logo.read()).decode("utf-8")
+        logo_html = (
+            f'<div style="background: #ffffff; border-radius: 14px; padding: 8px 14px; '
+            f'display: inline-flex; align-items: center; justify-content: center; '
+            f'box-shadow: 0 6px 18px rgba(0,0,0,0.28); margin-bottom: 10px;">'
+            f'<img src="data:image/png;base64,{_logo_b64}" alt="{NOMBRE_EMPRESA}" style="max-width: 115px; height: auto; display: block;" />'
+            f'</div>'
+        )
     else:
-        st.markdown("""
-        <div style="background: linear-gradient(135deg, #1aa3b8 0%, #26c6da 100%); border: 2px solid rgba(255,255,255,0.25); border-radius: 14px; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; font-size: 2rem; box-shadow: 0 4px 18px rgba(38,198,218,0.45);">
-            💊
-        </div>
-        """, unsafe_allow_html=True)
-with col_titulo:
-    st.markdown(f"""
-    <div style="display: flex; flex-direction: column; justify-content: center;">
-        <h1 style="margin: 0; padding: 0; font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; color: #ffffff; text-shadow: 0 2px 10px rgba(0,0,0,0.3);">
-            {NOMBRE_EMPRESA}
-        </h1>
-        <p style="margin: 2px 0 0 0; padding: 0; font-size: 0.88rem; color: #38bdf8; font-weight: 600;">
-            {SLOGAN_EMPRESA}
-        </p>
-    </div>
-    """, unsafe_allow_html=True)
+        logo_html = (
+            '<div style="background: linear-gradient(135deg, #1aa3b8 0%, #26c6da 100%); '
+            'border: 2px solid rgba(255,255,255,0.25); border-radius: 14px; width: 58px; height: 58px; '
+            'display: inline-flex; align-items: center; justify-content: center; font-size: 1.9rem; '
+            'box-shadow: 0 4px 18px rgba(38,198,218,0.45); margin-bottom: 10px;">💊</div>'
+        )
+
+    st.markdown(
+        f'<div style="text-align: center; padding: 6px 4px 10px 4px;">'
+        f'{logo_html}'
+        f'<div style="font-size: 1.22rem; font-weight: 800; letter-spacing: 0.02em; color: #ffffff; line-height: 1.2;">{NOMBRE_EMPRESA}</div>'
+        f'<div style="font-size: 0.76rem; color: #38bdf8; font-weight: 500; margin-top: 4px; line-height: 1.35;">{SLOGAN_EMPRESA}</div>'
+        f'</div>',
+        unsafe_allow_html=True
+    )
+    st.divider()
 
 # --- Barra lateral de Configuración y Filtros ---
 st.sidebar.header("⚙️ Configuración & Filtros")
@@ -873,7 +1078,7 @@ modo_datos = st.sidebar.radio(
     index=0
 )
 
-if st.sidebar.button("🔄 Refrescar Datos", use_container_width=True):
+if st.sidebar.button("🔄 Refrescar Datos", width="stretch"):
     st.cache_data.clear()
     st.cache_resource.clear()
     st.rerun()
@@ -1075,15 +1280,9 @@ for _, row in df_clientes_cat.iterrows():
 cliente_label = st.sidebar.selectbox("Cliente (CxC):", options=list(clientes_opciones.keys()))
 id_cliente_sel = clientes_opciones[cliente_label]
 
-# --- Pestañas ---
-tab_ventas, tab_compras, tab_inventario, tab_vendedores, tab_finanzas, tab_sugerencias = st.tabs([
-    "📊 Ventas & Rendimiento",
-    "📥 Compras & Proveedores",
-    "📦 Inventario & Valorización",
-    "👨‍💼 Equipo de Ventas",
-    "💰 Tesorería & Finanzas",
-    "🧠 Diagnóstico & Sugerencias IA"
-])
+# --- Estado de Navegación Principal (Tarjetas Degradadas) ---
+if "modulo_activo" not in st.session_state:
+    st.session_state["modulo_activo"] = "ventas"
 
 # =========================================================================
 # FILTRADO DE DATOS (SIMULACIÓN / MYSQL)
@@ -1496,9 +1695,125 @@ else:
         df_cxp = pd.read_sql(text(q_cxp), conn)
 
 # =========================================================================
+# CABECERA EJECUTIVA GLOBAL: NAVEGACIÓN VIBRANTE + RESUMEN KPI
+# =========================================================================
+modulos_nav = [
+    ("ventas",      "Ventas",        ":material/shopping_cart:"),
+    ("compras",     "Compras",       ":material/inventory_2:"),
+    ("finanzas",    "Finanzas",      ":material/account_balance_wallet:"),
+    ("inventario",  "Inventario",    ":material/warehouse:"),
+    ("vendedores",  "Vendedores",    ":material/groups:"),
+    ("sugerencias", "Indicadores IA", ":material/insights:"),
+]
+
+cols_nav = st.columns(len(modulos_nav), gap="small")
+for col_n, (mod_id, mod_lbl, mod_ico) in zip(cols_nav, modulos_nav):
+    with col_n:
+        es_activo = (st.session_state["modulo_activo"] == mod_id)
+        if st.button(
+            mod_lbl,
+            key=f"nav_{mod_id}",
+            icon=mod_ico,
+            type="primary" if es_activo else "secondary",
+            width="stretch"
+        ):
+            st.session_state["modulo_activo"] = mod_id
+            st.rerun()
+
+modulo_activo = st.session_state["modulo_activo"]
+
+# --- Cálculos Globales para las 4 Tarjetas Ejecutivas ---
+def _calc_tendencia_pct(serie_vals):
+    vals = [float(v) for v in serie_vals if pd.notna(v)]
+    if len(vals) < 2:
+        return None
+    mitad = max(1, len(vals) // 2)
+    ant = sum(vals[:mitad])
+    rec = sum(vals[mitad:])
+    if ant <= 0:
+        return None
+    return ((rec - ant) / ant) * 100.0
+
+# 1. Ventas globales y serie diaria
+g_vta_tot = df_v_prod["total_venta_monto"].sum() if (filtro_linea_activo or filtro_sublinea_activo or filtro_lab_activo or filtro_articulo_activo) else (df_v_dia["total_facturado"].sum() if not df_v_dia.empty else 0.0)
+g_vta_serie = df_v_dia.groupby("fecha")["total_facturado"].sum().sort_index().tolist() if not df_v_dia.empty else []
+g_vta_var = _calc_tendencia_pct(g_vta_serie)
+if g_vta_var is not None:
+    g_vta_sub = f"{'↑ +' if g_vta_var >= 0 else '↓ '}{g_vta_var:.1f}% tendencia"
+    g_vta_sub_col = "#16a34a" if g_vta_var >= 0 else "#dc2626"
+else:
+    g_vta_ops = int(df_v_dia["numero_operaciones"].sum()) if not df_v_dia.empty else 0
+    g_vta_sub = f"{g_vta_ops:,} operaciones"
+    g_vta_sub_col = "#0070e0"
+
+# 2. Compras globales y serie diaria
+g_cmp_tot = df_comp["total_compra_monto"].sum() if not df_comp.empty else (df_c_dia["total_comprado"].sum() if not df_c_dia.empty else 0.0)
+g_cmp_serie = df_c_dia.groupby("fecha")["total_comprado"].sum().sort_index().tolist() if not df_c_dia.empty else (df_comp.groupby("fecha")["total_compra_monto"].sum().sort_index().tolist() if not df_comp.empty else [])
+g_cmp_var = _calc_tendencia_pct(g_cmp_serie)
+if g_cmp_var is not None:
+    g_cmp_sub = f"{'↑ +' if g_cmp_var >= 0 else '↓ '}{g_cmp_var:.1f}% tendencia"
+    g_cmp_sub_col = "#16a34a" if g_cmp_var >= 0 else "#dc2626"
+else:
+    g_cmp_fac = int(df_c_dia["numero_facturas_compra"].sum()) if ("numero_facturas_compra" in df_c_dia and not df_c_dia.empty) else 0
+    g_cmp_sub = f"{g_cmp_fac:,} facturas"
+    g_cmp_sub_col = "#16a34a"
+
+# 3. Cobros / Tesorería del período y serie diaria
+g_cob_tot = df_pagos["total_ingresado"].sum() if not df_pagos.empty else 0.0
+g_cob_serie = df_pagos.groupby("fecha")["total_ingresado"].sum().sort_index().tolist() if not df_pagos.empty else []
+g_cob_var = _calc_tendencia_pct(g_cob_serie)
+if g_cob_var is not None:
+    g_cob_sub = f"{'↑ +' if g_cob_var >= 0 else '↓ '}{g_cob_var:.1f}% tendencia"
+    g_cob_sub_col = "#16a34a" if g_cob_var >= 0 else "#dc2626"
+else:
+    g_cob_can = int(df_pagos["forma_pago"].nunique()) if not df_pagos.empty else 0
+    g_cob_sub = f"{g_cob_can} canales de cobro"
+    g_cob_sub_col = "#7e22ce"
+
+# 4. Inventario total y barras por línea/mes
+g_inv_arts = int(df_inv["id_producto"].nunique()) if not df_inv.empty else 0
+g_inv_val = df_inv["valor_total_inventario"].sum() if not df_inv.empty else 0.0
+g_inv_uds = int(df_inv["stock_actual"].sum()) if not df_inv.empty else 0
+if not df_inv_mes.empty:
+    g_inv_bars = df_inv_mes.groupby("periodo_mes")["valor_total_costo"].sum().sort_index().tolist()
+elif not df_inv.empty:
+    g_inv_bars = sorted(df_inv.groupby("descripcion_linea")["valor_total_inventario"].sum().tolist())[-9:]
+else:
+    g_inv_bars = []
+
+st.write("")
+cg1, cg2, cg3, cg4 = st.columns(4, gap="small")
+with cg1:
+    st.markdown(render_kpi_card(
+        "Ventas del Período", f"${g_vta_tot:,.2f}", "#0070e0",
+        icono_key="cart", subtexto=g_vta_sub, subtexto_color=g_vta_sub_col,
+        valores_spark=g_vta_serie, tipo_spark="linea", card_id="glob_vta"
+    ), unsafe_allow_html=True)
+with cg2:
+    st.markdown(render_kpi_card(
+        "Compras del Período", f"${g_cmp_tot:,.2f}", "#16a34a",
+        icono_key="box", subtexto=g_cmp_sub, subtexto_color=g_cmp_sub_col,
+        valores_spark=g_cmp_serie, tipo_spark="linea", card_id="glob_cmp"
+    ), unsafe_allow_html=True)
+with cg3:
+    st.markdown(render_kpi_card(
+        "Cobros del Período", f"${g_cob_tot:,.2f}", "#7e22ce",
+        icono_key="coins", subtexto=g_cob_sub, subtexto_color=g_cob_sub_col,
+        valores_spark=g_cob_serie, tipo_spark="linea", card_id="glob_cob"
+    ), unsafe_allow_html=True)
+with cg4:
+    st.markdown(render_kpi_card(
+        "Inventario Total", f"{g_inv_arts:,}", "#0891b2",
+        icono_key="box", subtexto=f"Artículos activos · ${g_inv_val:,.0f}", subtexto_color="#475569",
+        valores_spark=g_inv_bars, tipo_spark="barras", card_id="glob_inv"
+    ), unsafe_allow_html=True)
+
+st.divider()
+
+# =========================================================================
 # TAB 1: VENTAS & RENDIMIENTO
 # =========================================================================
-with tab_ventas:
+if modulo_activo == "ventas":
     filtro_msg = []
     if filtro_linea_activo:
         filtro_msg.append(f"Línea: **{linea_label}**")
@@ -1536,120 +1851,68 @@ with tab_ventas:
 
     col_v1, col_v2, col_v3, col_v4, col_v5, col_v6, col_v7 = st.columns(7)
     
+    # Series diarias para sparklines reales en Ventas
+    _v_s_tot = df_v_dia.groupby("fecha")["total_facturado"].sum().sort_index().tolist() if not df_v_dia.empty else []
+    _v_s_con = df_v_dia.groupby("fecha")["ventas_contado"].sum().sort_index().tolist() if ("ventas_contado" in df_v_dia and not df_v_dia.empty) else []
+    _v_s_cre = df_v_dia.groupby("fecha")["ventas_credito"].sum().sort_index().tolist() if ("ventas_credito" in df_v_dia and not df_v_dia.empty) else []
+    _v_s_csh = df_v_dia.groupby("fecha")["ventas_cashea"].sum().sort_index().tolist() if ("ventas_cashea" in df_v_dia and not df_v_dia.empty) else []
+    _v_s_ops = df_v_dia.groupby("fecha")["numero_operaciones"].sum().sort_index().tolist() if not df_v_dia.empty else []
+    _v_s_tkt = (df_v_dia.groupby("fecha")["total_facturado"].sum() / df_v_dia.groupby("fecha")["numero_operaciones"].sum().replace(0, 1)).sort_index().tolist() if not df_v_dia.empty else []
+    _v_s_uds = df_v_prod.groupby("fecha")["unidades_vendidas"].sum().sort_index().tolist() if not df_v_prod.empty else []
+
     with col_v1:
-        st.markdown(f"""
-        <div class="kpi-card-white">
-            <div class="kpi-header">
-                <span class="kpi-title">Ventas Totales</span>
-                <span class="kpi-icon-badge" style="background: rgba(234, 179, 8, 0.15); color: #ca8a04;">💰</span>
-            </div>
-            <div class="kpi-value">{format_kpi_num(tot_facturado)}</div>
-            <svg class="kpi-sparkline" width="70" height="24" viewBox="0 0 70 24" fill="none">
-                <path d="M2 18 L18 14 L34 16 L50 8 L68 4" stroke="#10b981" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(render_kpi_card(
+            "Ventas Totales", format_kpi_num(tot_facturado), "#0070e0",
+            icono_key="cart", subtexto=f"100% · {int(tot_operaciones):,} ops", subtexto_color="#0070e0",
+            valores_spark=_v_s_tot, tipo_spark="linea", card_id="v_tot", compacta=True
+        ), unsafe_allow_html=True)
 
     with col_v2:
-        st.markdown(f"""
-        <div class="kpi-card-white">
-            <div class="kpi-header">
-                <span class="kpi-title">💵 Venta Contado</span>
-                <span class="kpi-icon-badge" style="background: rgba(16, 185, 129, 0.15); color: #059669;">💲</span>
-            </div>
-            <div class="kpi-value">{format_kpi_num(tot_contado)}</div>
-            <div class="kpi-subtext" style="color: #059669;">
-                <span>▲ {pct_contado:.1f}%</span>
-                <span style="color: #94a3b8; font-weight: 400;">({int(tot_ops_contado):,})</span>
-            </div>
-            <svg class="kpi-sparkline" width="70" height="24" viewBox="0 0 70 24" fill="none">
-                <path d="M2 20 L20 15 L36 17 L52 9 L68 5" stroke="#059669" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(render_kpi_card(
+            "Venta Contado", format_kpi_num(tot_contado), "#16a34a",
+            icono_key="cash", subtexto=f"▲ {pct_contado:.1f}% ({int(tot_ops_contado):,})", subtexto_color="#16a34a",
+            valores_spark=_v_s_con, tipo_spark="linea", card_id="v_con", compacta=True
+        ), unsafe_allow_html=True)
 
     with col_v3:
-        st.markdown(f"""
-        <div class="kpi-card-white">
-            <div class="kpi-header">
-                <span class="kpi-title">📑 Venta Crédito</span>
-                <span class="kpi-icon-badge" style="background: rgba(59, 130, 246, 0.15); color: #2563eb;">📑</span>
-            </div>
-            <div class="kpi-value">{format_kpi_num(tot_credito)}</div>
-            <div class="kpi-subtext" style="color: #2563eb;">
-                <span>▲ {pct_credito:.1f}%</span>
-                <span style="color: #94a3b8; font-weight: 400;">({int(tot_ops_credito):,})</span>
-            </div>
-            <svg class="kpi-sparkline" width="70" height="24" viewBox="0 0 70 24" fill="none">
-                <path d="M2 12 L20 16 L38 10 L54 14 L68 8" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(render_kpi_card(
+            "Venta Crédito", format_kpi_num(tot_credito), "#2563eb",
+            icono_key="credit", subtexto=f"▲ {pct_credito:.1f}% ({int(tot_ops_credito):,})", subtexto_color="#2563eb",
+            valores_spark=_v_s_cre, tipo_spark="linea", card_id="v_cre", compacta=True
+        ), unsafe_allow_html=True)
 
     with col_v4:
-        st.markdown(f"""
-        <div class="kpi-card-white">
-            <div class="kpi-header">
-                <span class="kpi-title">💛 Venta Cashea</span>
-                <span class="kpi-icon-badge" style="background: rgba(245, 158, 11, 0.15); color: #d97706;">⚡</span>
-            </div>
-            <div class="kpi-value">{format_kpi_num(tot_cashea)}</div>
-            <div class="kpi-subtext" style="color: #d97706;">
-                <span>▲ {pct_cashea:.1f}%</span>
-                <span style="color: #94a3b8; font-weight: 400;">({int(tot_ops_cashea):,})</span>
-            </div>
-            <svg class="kpi-sparkline" width="70" height="24" viewBox="0 0 70 24" fill="none">
-                <path d="M2 15 L20 11 L38 18 L54 7 L68 3" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(render_kpi_card(
+            "Venta Cashea", format_kpi_num(tot_cashea), "#d97706",
+            icono_key="bolt", subtexto=f"▲ {pct_cashea:.1f}% ({int(tot_ops_cashea):,})", subtexto_color="#d97706",
+            valores_spark=_v_s_csh, tipo_spark="linea", card_id="v_csh", compacta=True
+        ), unsafe_allow_html=True)
 
     with col_v5:
-        st.markdown(f"""
-        <div class="kpi-card-white">
-            <div class="kpi-header">
-                <span class="kpi-title">Nº Operaciones</span>
-                <span class="kpi-icon-badge" style="background: rgba(139, 92, 246, 0.15); color: #7c3aed;">📊</span>
-            </div>
-            <div class="kpi-value">{int(tot_operaciones):,}</div>
-            <svg class="kpi-sparkline" width="70" height="24" viewBox="0 0 70 24" fill="none">
-                <path d="M2 19 L22 13 L38 15 L52 7 L68 3" stroke="#8b5cf6" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(render_kpi_card(
+            "Nº Operaciones", f"{int(tot_operaciones):,}", "#7e22ce",
+            icono_key="chart", subtexto="Tickets emitidos", subtexto_color="#64748b",
+            valores_spark=_v_s_ops, tipo_spark="linea", card_id="v_ops", compacta=True
+        ), unsafe_allow_html=True)
 
     with col_v6:
-        st.markdown(f"""
-        <div class="kpi-card-white">
-            <div class="kpi-header">
-                <span class="kpi-title">Ticket Promedio</span>
-                <span class="kpi-icon-badge" style="background: rgba(249, 115, 22, 0.15); color: #ea580c;">🎟️</span>
-            </div>
-            <div class="kpi-value">${ticket_prom:.2f}</div>
-            <svg class="kpi-sparkline" width="70" height="24" viewBox="0 0 70 24" fill="none">
-                <path d="M2 16 L18 10 L36 14 L52 8 L68 12" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(render_kpi_card(
+            "Ticket Promedio", f"${ticket_prom:.2f}", "#e11d48",
+            icono_key="ticket", subtexto="Por operación", subtexto_color="#64748b",
+            valores_spark=_v_s_tkt, tipo_spark="linea", card_id="v_tkt", compacta=True
+        ), unsafe_allow_html=True)
 
     with col_v7:
-        st.markdown(f"""
-        <div class="kpi-card-white">
-            <div class="kpi-header">
-                <span class="kpi-title">Unidades Vendidas</span>
-                <span class="kpi-icon-badge" style="background: rgba(234, 179, 8, 0.15); color: #ca8a04;">🏆</span>
-            </div>
-            <div class="kpi-value">{int(tot_unidades):,}</div>
-            <svg class="kpi-sparkline" width="70" height="24" viewBox="0 0 70 24" fill="none">
-                <path d="M2 18 L20 12 L38 15 L54 6 L68 2" stroke="#eab308" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(render_kpi_card(
+            "Unidades Vendidas", f"{int(tot_unidades):,}", "#0891b2",
+            icono_key="box", subtexto="Artículos despachados", subtexto_color="#64748b",
+            valores_spark=_v_s_uds, tipo_spark="barras", card_id="v_uds", compacta=True
+        ), unsafe_allow_html=True)
 
     st.write("")
 
     # Evolución Diaria de Ventas (Desglosando Contado, Crédito y Cashea - Últimos 30 Días)
-    st.markdown("#### 📈 Evolución Diaria de Ventas: Contado vs Crédito vs Cashea (Últimos 30 Días)")
+    st.markdown("#### 📈 Evolución Diaria de Ventas: Contado vs Crédito vs Cashea")
     if not df_v_dia.empty:
         # Asegurar columnas si vienen de MySQL antiguo
         if "operaciones_contado" not in df_v_dia:
@@ -1661,9 +1924,9 @@ with tab_ventas:
         if "ventas_cashea" not in df_v_dia:
             df_v_dia["ventas_cashea"] = 0.0
 
-        # Filtrar únicamente los últimos 30 días con respecto a la fecha final seleccionada
-        fecha_maxima = pd.to_datetime(df_v_dia["fecha"]).max()
-        fecha_corte_30d = fecha_maxima - pd.Timedelta(days=29)
+        # Ventana diaria: si el rango cae en un solo mes se muestra completo (incluye el día 1);
+        # si abarca varios meses, se muestran los últimos 31 días (cubre meses de 31 días completos).
+        fecha_corte_30d = calcular_corte_diario(df_v_dia["fecha"])
         df_v_dia_30d = df_v_dia[pd.to_datetime(df_v_dia["fecha"]) >= fecha_corte_30d]
 
         # Calcular unidades vendidas por día desde df_v_prod si no viene en df_v_dia
@@ -1752,7 +2015,7 @@ with tab_ventas:
         ))
 
         fig_evol.update_layout(
-            title="Facturación Diaria por Modalidad de Cobro (Últimos 30 Días)",
+            title="Facturación Diaria por Modalidad de Cobro",
             barmode="stack",
             hovermode="x unified",
             xaxis_title="Fecha",
@@ -2005,12 +2268,14 @@ with tab_ventas:
                     <script src="https://code.highcharts.com/highcharts-3d.js"></script>
                     <style>
                         body {{
-                            background: linear-gradient(135deg, #475564 0%, #5a6876 100%);
-                            border-radius: 14px;
+                            background: #ffffff;
+                            border: 1px solid #e2e8f0;
+                            border-radius: 16px;
                             margin: 0;
                             padding: 0;
                             font-family: 'Inter', sans-serif;
                             overflow: hidden;
+                            box-sizing: border-box;
                         }}
                         #container3d {{
                             width: 100%;
@@ -2036,8 +2301,8 @@ with tab_ventas:
                                 text: null
                             }},
                             tooltip: {{
-                                backgroundColor: 'rgba(15, 23, 42, 0.95)',
-                                borderColor: '#38bdf8',
+                                backgroundColor: 'rgba(15, 23, 42, 0.94)',
+                                borderColor: '#0070e0',
                                 borderRadius: 10,
                                 style: {{
                                     color: '#f8fafc',
@@ -2058,8 +2323,8 @@ with tab_ventas:
                                     cursor: 'pointer',
                                     dataLabels: {{
                                         enabled: true,
-                                        format: '<span style="color:#e2e8f0; font-weight:600;">{{point.name}}</span>: {{point.pct}}',
-                                        connectorColor: 'rgba(255,255,255,0.2)',
+                                        format: '<span style="color:#1e293b; font-weight:600;">{{point.name}}</span>: <span style="color:#475569;">{{point.pct}}</span>',
+                                        connectorColor: '#cbd5e1',
                                         style: {{
                                             textOutline: 'none',
                                             fontSize: '11px'
@@ -2383,22 +2648,32 @@ with tab_ventas:
             for _, r_b in df_tabla_prod_suc.head(15).iterrows():
                 b_html = badge_lab_html(r_b["nombre_laboratorio"])
                 fila = (
-                    '<tr class="table-glass-row" style="border-bottom: 1px solid rgba(255,255,255,0.06);">'
-                    f'<td style="padding: 10px 14px; font-weight: 600; color: #38bdf8;">[{r_b["codigo_sucursal"]}] {r_b["nombre_sucursal"]}</td>'
-                    f'<td style="padding: 10px 14px; color: #94a3b8; font-family: monospace;">{r_b["codigo_articulo"]}</td>'
-                    f'<td style="padding: 10px 14px; color: #f1f5f9; font-weight: 500;">{r_b["nombre_producto"]}</td>'
+                    '<tr style="border-bottom: 1px solid #f1f5f9;">'
+                    f'<td style="padding: 10px 14px; font-weight: 600; color: #0070e0;">[{r_b["codigo_sucursal"]}] {r_b["nombre_sucursal"]}</td>'
+                    f'<td style="padding: 10px 14px; color: #64748b; font-family: monospace;">{r_b["codigo_articulo"]}</td>'
+                    f'<td style="padding: 10px 14px; color: #0f172a; font-weight: 500;">{r_b["nombre_producto"]}</td>'
                     f'<td style="padding: 10px 14px;">{b_html}</td>'
-                    f'<td style="padding: 10px 14px; text-align: right; color: #e2e8f0;">{int(r_b["unidades_vendidas"]):,}</td>'
-                    f'<td style="padding: 10px 14px; text-align: right; color: #34d399; font-weight: 600;">${r_b["total_venta_monto"]:,.2f}</td>'
+                    f'<td style="padding: 10px 14px; text-align: right; color: #334155;">{int(r_b["unidades_vendidas"]):,}</td>'
+                    f'<td style="padding: 10px 14px; text-align: right; color: #16a34a; font-weight: 700;">${r_b["total_venta_monto"]:,.2f}</td>'
                     '</tr>'
                 )
                 filas_html.append(fila)
 
             tabla_estilizada = (
-                '<div style="background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(12px); border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); overflow: hidden; margin-top: 8px;">'
-                '<table style="width: 100%; border-collapse: collapse; font-size: 0.88rem;">'
+                '<style>'
+                'body { margin: 0; font-family: Inter, -apple-system, sans-serif; background: transparent; }'
+                '.badge-lab { display: inline-block; padding: 3px 10px; border-radius: 9999px; font-size: 0.76rem; font-weight: 600; }'
+                '.badge-pfizer { background: #dbeafe; color: #1d4ed8; }'
+                '.badge-novartis { background: #ede9fe; color: #6d28d9; }'
+                '.badge-leti { background: #cffafe; color: #0e7490; }'
+                '.badge-calox { background: #ffedd5; color: #c2410c; }'
+                '.badge-other { background: #f1f5f9; color: #475569; }'
+                'tbody tr:hover { background: #f8fafc; }'
+                '</style>'
+                '<div style="background: #ffffff; border-radius: 14px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 3px 12px rgba(15,23,42,0.05);">'
+                '<table style="width: 100%; border-collapse: collapse; font-size: 0.86rem;">'
                 '<thead>'
-                '<tr style="background: rgba(15, 23, 42, 0.75); border-bottom: 1px solid rgba(255,255,255,0.1); text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; color: #94a3b8;">'
+                '<tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; text-transform: uppercase; font-size: 0.73rem; letter-spacing: 0.04em; color: #475569;">'
                 '<th style="padding: 10px 14px; text-align: left;">Sucursal</th>'
                 '<th style="padding: 10px 14px; text-align: left;">Cód. Artículo</th>'
                 '<th style="padding: 10px 14px; text-align: left;">Producto</th>'
@@ -2420,7 +2695,7 @@ with tab_ventas:
 # =========================================================================
 # TAB 2: COMPRAS & PROVEEDORES
 # =========================================================================
-with tab_compras:
+elif modulo_activo == "compras":
     msg_comp = []
     if filtro_tipo_prov_activo:
         msg_comp.append(f"Tipo Prov: **{tipo_prov_sel}**")
@@ -2446,21 +2721,53 @@ with tab_compras:
     tot_cmp_credito = df_c_dia["compras_credito"].sum() if "compras_credito" in df_c_dia and not df_c_dia.empty else 0
     tot_facturas_compra = df_c_dia["numero_facturas_compra"].sum() if "numero_facturas_compra" in df_c_dia and not df_c_dia.empty else 0
 
-    col_cmp1, col_cmp2, col_cmp3, col_cmp4, col_cmp5 = st.columns(5)
-    col_cmp1.metric("Inversión Total en Compras", f"${tot_comp_monto:,.2f}")
-    col_cmp2.metric("💵 Compras Contado", f"${tot_cmp_contado:,.2f}")
-    col_cmp3.metric("📑 Compras Crédito", f"${tot_cmp_credito:,.2f}")
-    col_cmp4.metric("Unidades Ingresadas", f"{int(tot_comp_uds):,}")
-    col_cmp5.metric("Nº Facturas de Compra", f"{int(tot_facturas_compra):,}")
+    _c_s_tot = df_c_dia.groupby("fecha")["total_comprado"].sum().sort_index().tolist() if not df_c_dia.empty else []
+    _c_s_con = df_c_dia.groupby("fecha")["compras_contado"].sum().sort_index().tolist() if ("compras_contado" in df_c_dia and not df_c_dia.empty) else []
+    _c_s_cre = df_c_dia.groupby("fecha")["compras_credito"].sum().sort_index().tolist() if ("compras_credito" in df_c_dia and not df_c_dia.empty) else []
+    _c_s_uds = df_c_dia.groupby("fecha")["unidades_compradas"].sum().sort_index().tolist() if ("unidades_compradas" in df_c_dia and not df_c_dia.empty) else []
+    _c_s_fac = df_c_dia.groupby("fecha")["numero_facturas_compra"].sum().sort_index().tolist() if ("numero_facturas_compra" in df_c_dia and not df_c_dia.empty) else []
+    pct_cmp_con = (tot_cmp_contado / tot_comp_monto * 100) if tot_comp_monto > 0 else 0
+    pct_cmp_cre = (tot_cmp_credito / tot_comp_monto * 100) if tot_comp_monto > 0 else 0
+
+    col_cmp1, col_cmp2, col_cmp3, col_cmp4, col_cmp5 = st.columns(5, gap="small")
+    with col_cmp1:
+        st.markdown(render_kpi_card(
+            "Inversión Total", f"${tot_comp_monto:,.2f}", "#16a34a",
+            icono_key="box", subtexto=f"{cant_proveedores_activos} proveedores activos", subtexto_color="#16a34a",
+            valores_spark=_c_s_tot, tipo_spark="linea", card_id="cmp_tot", compacta=True
+        ), unsafe_allow_html=True)
+    with col_cmp2:
+        st.markdown(render_kpi_card(
+            "Compras Contado", f"${tot_cmp_contado:,.2f}", "#059669",
+            icono_key="cash", subtexto=f"{pct_cmp_con:.1f}% del total", subtexto_color="#059669",
+            valores_spark=_c_s_con, tipo_spark="linea", card_id="cmp_con", compacta=True
+        ), unsafe_allow_html=True)
+    with col_cmp3:
+        st.markdown(render_kpi_card(
+            "Compras Crédito", f"${tot_cmp_credito:,.2f}", "#2563eb",
+            icono_key="credit", subtexto=f"{pct_cmp_cre:.1f}% del total", subtexto_color="#2563eb",
+            valores_spark=_c_s_cre, tipo_spark="linea", card_id="cmp_cre", compacta=True
+        ), unsafe_allow_html=True)
+    with col_cmp4:
+        st.markdown(render_kpi_card(
+            "Unidades Ingresadas", f"{int(tot_comp_uds):,}", "#0891b2",
+            icono_key="box", subtexto="Mercancía recibida", subtexto_color="#64748b",
+            valores_spark=_c_s_uds, tipo_spark="barras", card_id="cmp_uds", compacta=True
+        ), unsafe_allow_html=True)
+    with col_cmp5:
+        st.markdown(render_kpi_card(
+            "Facturas de Compra", f"{int(tot_facturas_compra):,}", "#4f46e5",
+            icono_key="chart", subtexto="Documentos registrados", subtexto_color="#64748b",
+            valores_spark=_c_s_fac, tipo_spark="linea", card_id="cmp_fac", compacta=True
+        ), unsafe_allow_html=True)
 
     st.divider()
 
     col_c_izq, col_c_der = st.columns(2)
     with col_c_izq:
-        st.markdown("#### 📅 Compras Diarias: Contado vs Crédito (Últimos 30 Días)")
+        st.markdown("#### 📅 Compras Diarias: Contado vs Crédito")
         if not df_c_dia.empty:
-            fecha_max_comp = pd.to_datetime(df_c_dia["fecha"]).max()
-            fecha_corte_comp_30d = fecha_max_comp - pd.Timedelta(days=29)
+            fecha_corte_comp_30d = calcular_corte_diario(df_c_dia["fecha"])
             df_c_dia_30d = df_c_dia[pd.to_datetime(df_c_dia["fecha"]) >= fecha_corte_comp_30d]
 
             df_c_dia_agg = df_c_dia_30d.groupby("fecha").agg(
@@ -2513,7 +2820,7 @@ with tab_compras:
             ))
 
             fig_cf.update_layout(
-                title="Compras Diarias por Modalidad de Pago (Últimos 30 Días)",
+                title="Compras Diarias por Modalidad de Pago",
                 barmode="stack",
                 hovermode="x unified",
                 xaxis_title="Fecha",
@@ -3127,7 +3434,7 @@ with tab_compras:
 # =========================================================================
 # TAB 3: INVENTARIO & VALORIZACIÓN
 # =========================================================================
-with tab_inventario:
+elif modulo_activo == "inventario":
     st.subheader("Valorización de Inventario y Alertas de Stock")
 
     tot_unidades_stock = df_inv["stock_actual"].sum() if not df_inv.empty else 0
@@ -3139,12 +3446,41 @@ with tab_inventario:
     df_quiebres["faltante"] = df_quiebres["stock_minimo"] - df_quiebres["stock_actual"]
     df_quiebres = df_quiebres.sort_values("faltante", ascending=False)
 
-    col_inv1, col_inv2, col_inv3, col_inv4, col_inv5 = st.columns(5)
-    col_inv1.metric("💰 Valor Costo Total", f"${tot_valor_inventario:,.2f}")
-    col_inv2.metric("🏷️ Valor a Precio Venta (PVP)", f"${tot_valor_pvp:,.2f}")
-    col_inv3.metric("📈 Margen Bruto Potencial", f"{margen_potencial:.1f}%")
-    col_inv4.metric("📦 Unidades en Stock", f"{int(tot_unidades_stock):,}")
-    col_inv5.metric("🚨 Quiebres de Stock", f"{len(df_quiebres):,}")
+    _inv_s_cos = df_inv_mes.groupby("periodo_mes")["valor_total_costo"].sum().sort_index().tolist() if not df_inv_mes.empty else []
+    _inv_s_pvp = df_inv_mes.groupby("periodo_mes")["valor_total_pvp"].sum().sort_index().tolist() if not df_inv_mes.empty else []
+    _inv_s_uds = df_inv_mes.groupby("periodo_mes")["total_unidades"].sum().sort_index().tolist() if not df_inv_mes.empty else []
+
+    col_inv1, col_inv2, col_inv3, col_inv4, col_inv5 = st.columns(5, gap="small")
+    with col_inv1:
+        st.markdown(render_kpi_card(
+            "Valor Costo Total", f"${tot_valor_inventario:,.2f}", "#0070e0",
+            icono_key="coins", subtexto="Costo de reposición", subtexto_color="#0070e0",
+            valores_spark=_inv_s_cos, tipo_spark="linea", card_id="inv_cos", compacta=True
+        ), unsafe_allow_html=True)
+    with col_inv2:
+        st.markdown(render_kpi_card(
+            "Valor a PVP", f"${tot_valor_pvp:,.2f}", "#0891b2",
+            icono_key="trend", subtexto="Valorización comercial", subtexto_color="#0891b2",
+            valores_spark=_inv_s_pvp, tipo_spark="linea", card_id="inv_pvp", compacta=True
+        ), unsafe_allow_html=True)
+    with col_inv3:
+        st.markdown(render_kpi_card(
+            "Margen Potencial", f"{margen_potencial:.1f}%", "#16a34a",
+            icono_key="chart", subtexto=f"+${(tot_valor_pvp - tot_valor_inventario):,.0f} bruto", subtexto_color="#16a34a",
+            valores_spark=_inv_s_pvp, tipo_spark="barras", card_id="inv_mrg", compacta=True
+        ), unsafe_allow_html=True)
+    with col_inv4:
+        st.markdown(render_kpi_card(
+            "Unidades en Stock", f"{int(tot_unidades_stock):,}", "#7e22ce",
+            icono_key="box", subtexto=f"{df_inv['id_producto'].nunique() if not df_inv.empty else 0:,} SKU activos", subtexto_color="#64748b",
+            valores_spark=_inv_s_uds, tipo_spark="barras", card_id="inv_uds", compacta=True
+        ), unsafe_allow_html=True)
+    with col_inv5:
+        st.markdown(render_kpi_card(
+            "Quiebres de Stock", f"{len(df_quiebres):,}", "#dc2626",
+            icono_key="alert", subtexto="Bajo stock mínimo", subtexto_color="#dc2626",
+            valores_spark=None, tipo_spark="barras", card_id="inv_qbr", compacta=True
+        ), unsafe_allow_html=True)
 
     st.divider()
 
@@ -3662,7 +3998,7 @@ with tab_inventario:
 # =========================================================================
 # TAB 4: EQUIPO DE VENTAS
 # =========================================================================
-with tab_vendedores:
+elif modulo_activo == "vendedores":
     st.subheader("Desempeño y Productividad por Asesor")
 
     if not df_vend.empty:
@@ -3705,18 +4041,41 @@ with tab_vendedores:
 # =========================================================================
 # TAB 5: TESORERÍA & FINANZAS
 # =========================================================================
-with tab_finanzas:
+elif modulo_activo == "finanzas":
     st.subheader("Gestión Financiera, Tesorería, Cajas y Bancos")
 
     tot_bancos = df_bancos["saldo_disponible"].sum() if not df_bancos.empty else 0
     tot_cajas_usd = df_cajas[df_cajas["moneda"] == "USD"]["saldo_efectivo"].sum() if not df_cajas.empty else 0
     tot_cajas_ves = df_cajas[df_cajas["moneda"] == "VES"]["saldo_efectivo"].sum() if not df_cajas.empty else 0
 
-    col_t1, col_t2, col_t3, col_t4 = st.columns(4)
-    col_t1.metric("🏦 Disponibilidad en Bancos", f"${tot_bancos:,.2f}")
-    col_t2.metric("💵 Efectivo en Cajas (USD)", f"${tot_cajas_usd:,.2f}")
-    col_t3.metric("🇻🇪 Efectivo en Cajas (VES)", f"Bs. {tot_cajas_ves:,.2f}")
-    col_t4.metric("💰 Liquidez Total Estimada (USD)", f"${(tot_bancos + tot_cajas_usd):,.2f}")
+    _fin_s_cob = df_pagos.groupby("fecha")["total_ingresado"].sum().sort_index().tolist() if not df_pagos.empty else []
+    _fin_b_bars = df_bancos.groupby("nombre_banco")["saldo_disponible"].sum().tolist() if not df_bancos.empty else []
+
+    col_t1, col_t2, col_t3, col_t4 = st.columns(4, gap="small")
+    with col_t1:
+        st.markdown(render_kpi_card(
+            "Disponibilidad Bancos", f"${tot_bancos:,.2f}", "#0070e0",
+            icono_key="bank", subtexto=f"{df_bancos['nombre_banco'].nunique() if not df_bancos.empty else 0} cuentas registradas", subtexto_color="#0070e0",
+            valores_spark=_fin_b_bars, tipo_spark="barras", card_id="fin_ban"
+        ), unsafe_allow_html=True)
+    with col_t2:
+        st.markdown(render_kpi_card(
+            "Efectivo Cajas (USD)", f"${tot_cajas_usd:,.2f}", "#16a34a",
+            icono_key="cash", subtexto="Disponible en divisas", subtexto_color="#16a34a",
+            valores_spark=_fin_s_cob, tipo_spark="linea", card_id="fin_usd"
+        ), unsafe_allow_html=True)
+    with col_t3:
+        st.markdown(render_kpi_card(
+            "Efectivo Cajas (VES)", f"Bs. {tot_cajas_ves:,.2f}", "#7e22ce",
+            icono_key="coins", subtexto="Disponible en bolívares", subtexto_color="#7e22ce",
+            valores_spark=_fin_s_cob, tipo_spark="linea", card_id="fin_ves"
+        ), unsafe_allow_html=True)
+    with col_t4:
+        st.markdown(render_kpi_card(
+            "Liquidez Total (USD)", f"${(tot_bancos + tot_cajas_usd):,.2f}", "#0891b2",
+            icono_key="trend", subtexto="Bancos + Cajas USD", subtexto_color="#0891b2",
+            valores_spark=_fin_b_bars, tipo_spark="barras", card_id="fin_liq"
+        ), unsafe_allow_html=True)
 
     st.divider()
 
@@ -3865,7 +4224,7 @@ with tab_finanzas:
 # =========================================================================
 # TAB 6: DIAGNÓSTICO EN LÍNEA & SUGERENCIAS INTELIGENTES
 # =========================================================================
-with tab_sugerencias:
+elif modulo_activo == "sugerencias":
     st.subheader("🧠 Centro de Diagnóstico Operativo y Sugerencias en Línea")
     st.caption("Análisis algorítmico automatizado sobre el comportamiento de ventas, compras y niveles de inventario en el período filtrado.")
 
@@ -4010,11 +4369,33 @@ with tab_sugerencias:
     pct_cashea_actual = (tot_cashea_periodo / tot_ventas_periodo * 100) if tot_ventas_periodo > 0 else 0
 
     # KPIs Principales de Diagnóstico
-    kpi1, kpi2, kpi3, kpi4 = st.columns(4)
-    kpi1.metric("🚨 Artículos en Riesgo de Quiebre", f"{len(df_quiebres_inminentes):,}", help="Artículos con demanda activa y menos de 7 días de cobertura o bajo stock mínimo.")
-    kpi2.metric("📦 Capital en Sobrestock (>60d)", f"${df_sobrestock['valor_total_inventario'].sum():,.2f}" if not df_sobrestock.empty else "$0.00", f"{len(df_sobrestock)} productos")
-    kpi3.metric("💤 Capital Inmovilizado (Sin Venta)", f"${df_hueso['valor_total_inventario'].sum():,.2f}" if not df_hueso.empty else "$0.00", f"{len(df_hueso)} productos")
-    kpi4.metric("💡 Oportunidades de Compra Óptima", f"{len(df_oportunidad_compras):,}", help="Productos adquiridos con variación de costo relevante entre proveedores.")
+    cap_sobrestock = df_sobrestock["valor_total_inventario"].sum() if not df_sobrestock.empty else 0.0
+    cap_hueso_tot = df_hueso["valor_total_inventario"].sum() if not df_hueso.empty else 0.0
+    kpi1, kpi2, kpi3, kpi4 = st.columns(4, gap="small")
+    with kpi1:
+        st.markdown(render_kpi_card(
+            "Riesgo de Quiebre", f"{len(df_quiebres_inminentes):,}", "#dc2626",
+            icono_key="alert", subtexto="Cobertura < 7 días o mínimo", subtexto_color="#dc2626",
+            valores_spark=None, tipo_spark="barras", card_id="sug_qbr"
+        ), unsafe_allow_html=True)
+    with kpi2:
+        st.markdown(render_kpi_card(
+            "Capital Sobrestock", f"${cap_sobrestock:,.2f}", "#d97706",
+            icono_key="box", subtexto=f"{len(df_sobrestock):,} productos (>60d)", subtexto_color="#d97706",
+            valores_spark=None, tipo_spark="barras", card_id="sug_sob"
+        ), unsafe_allow_html=True)
+    with kpi3:
+        st.markdown(render_kpi_card(
+            "Capital Inmovilizado", f"${cap_hueso_tot:,.2f}", "#7e22ce",
+            icono_key="coins", subtexto=f"{len(df_hueso):,} productos sin venta", subtexto_color="#7e22ce",
+            valores_spark=None, tipo_spark="barras", card_id="sug_hue"
+        ), unsafe_allow_html=True)
+    with kpi4:
+        st.markdown(render_kpi_card(
+            "Oportunidades Compra", f"{len(df_oportunidad_compras):,}", "#16a34a",
+            icono_key="bulb", subtexto="Ahorro entre proveedores", subtexto_color="#16a34a",
+            valores_spark=None, tipo_spark="barras", card_id="sug_opp"
+        ), unsafe_allow_html=True)
 
     st.divider()
 
