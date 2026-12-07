@@ -491,6 +491,42 @@ st.markdown("""
 .badge-calox { background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; }
 .badge-other { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
 
+/* 9b. Adaptación a pantallas medianas (laptops 1280-1440px, zoom 125%, sidebar abierto).
+   Las filas de tarjetas KPI y botones de navegación pasan a varias líneas en vez de
+   comprimirse y cortar los textos con "..." */
+[data-testid="stHorizontalBlock"]:has(.kpi-modern-card),
+[data-testid="stHorizontalBlock"]:has(.st-key-nav_ventas) {
+    flex-wrap: wrap !important;
+    row-gap: 12px !important;
+}
+[data-testid="stHorizontalBlock"]:has(.kpi-modern-card) > [data-testid="stColumn"],
+[data-testid="stHorizontalBlock"]:has(.kpi-modern-card) > [data-testid="column"] {
+    flex: 1 1 210px !important;
+    min-width: 210px !important;
+}
+[data-testid="stHorizontalBlock"]:has(.kpi-modern-compact) > [data-testid="stColumn"],
+[data-testid="stHorizontalBlock"]:has(.kpi-modern-compact) > [data-testid="column"] {
+    flex: 1 1 165px !important;
+    min-width: 165px !important;
+}
+[data-testid="stHorizontalBlock"]:has(.st-key-nav_ventas) > [data-testid="stColumn"],
+[data-testid="stHorizontalBlock"]:has(.st-key-nav_ventas) > [data-testid="column"] {
+    flex: 1 1 150px !important;
+    min-width: 150px !important;
+}
+/* Títulos y subtítulos KPI pueden ocupar 2 líneas; el valor se ajusta al ancho */
+.kpi-modern-title, .kpi-modern-sub {
+    white-space: normal !important;
+    line-height: 1.25 !important;
+}
+.kpi-modern-value { font-size: clamp(1.05rem, 1.6vw, 1.52rem) !important; }
+.kpi-modern-compact .kpi-modern-value { font-size: clamp(1rem, 1.3vw, 1.24rem) !important; }
+.st-key-nav_ventas button p, .st-key-nav_compras button p, .st-key-nav_finanzas button p,
+.st-key-nav_inventario button p, .st-key-nav_vendedores button p, .st-key-nav_sugerencias button p {
+    white-space: nowrap !important;
+    overflow: visible !important;
+}
+
 /* 10. Adaptaciones Responsivas (< 768px) */
 @media (max-width: 768px) {
     [data-testid="stHorizontalBlock"] {
