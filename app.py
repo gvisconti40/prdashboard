@@ -50,10 +50,11 @@ def aplicar_estilo_farma(fig):
         title_font=dict(color=MV["text"], size=15, family="Inter, sans-serif"),
         legend=dict(font=dict(color=MV["text"]), title_font=dict(color=MV["text2"]), bgcolor="rgba(255,255,255,0)")
     )
+    fig.update_layout(autosize=True, coloraxis_showscale=False)
     fig.update_xaxes(gridcolor="rgba(148, 163, 184, 0.20)", linecolor=MV["border"],
-                     tickfont=dict(color=MV["text2"]), title_font=dict(color=MV["text2"]))
+                     tickfont=dict(color=MV["text2"]), title_font=dict(color=MV["text2"]), automargin=True)
     fig.update_yaxes(gridcolor="rgba(148, 163, 184, 0.20)", linecolor=MV["border"],
-                     tickfont=dict(color=MV["text2"]), title_font=dict(color=MV["text2"]))
+                     tickfont=dict(color=MV["text2"]), title_font=dict(color=MV["text2"]), automargin=True)
     return fig
 
 # --- Helpers Visuales: Tarjetas KPI Blancas con Círculo de Color y Sparkline Dinámico ---
@@ -142,6 +143,279 @@ def render_kpi_card(titulo, valor, color_hex, icono_key="chart", subtexto="", su
         f'</div>'
     )
 
+
+# =========================================================================
+# COMPONENTE CORPORATIVO GLOBAL: MivoDataTable (Enterprise Data Grid)
+# =========================================================================
+_MIVO_MONEY_COLS = {
+    "total_facturado", "total_venta_monto", "total_venta", "total_compra_monto",
+    "total_comprado", "total_vendido", "total_ingresado", "valor_total_inventario",
+    "valor_total_costo", "valor_total_pvp", "saldo_disponible", "saldo_pendiente",
+    "saldo_por_pagar", "ahorro_potencial_monto", "inversion_sugerida",
+    "ventas_contado", "ventas_credito", "ventas_cashea",
+    "compras_contado", "compras_credito", "valor_inventario",
+}
+_MIVO_QTY_COLS = {
+    "unidades_vendidas", "unidades_compradas", "unidades", "stock_actual",
+    "total_unidades", "numero_operaciones", "cantidad_operaciones",
+    "sugerido_compra_30d", "faltante", "cantidad_faltante",
+}
+_MIVO_PROGRESS_COLS = {"participacion", "pct_participacion", "pct_individual"}
+_MIVO_ICON_GRID = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" '
+    'fill="none" stroke="#6FBE95" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+    'aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>'
+)
+
+def _mivo_upgrade_col_config(df, col_cfg):
+    """Normaliza column_config: separadores de miles, 2 decimales monetarios y barras de participación cyan."""
+    if not col_cfg:
+        return None
+    out = {}
+    for col, cfg in col_cfg.items():
+        if isinstance(cfg, dict):
+            c = dict(cfg)
+            type_cfg = c.get("type_config")
+            if isinstance(type_cfg, dict):
+                tc = dict(type_cfg)
+                fmt = tc.get("format")
+                if col in _MIVO_PROGRESS_COLS and col in df.columns and pd.api.types.is_numeric_dtype(df[col]):
+                    lbl = c.get("label") or col
+                    out[col] = st.column_config.ProgressColumn(
+                        lbl, format="%.1f%%", min_value=0.0, max_value=100.0
+                    )
+                    continue
+                if fmt in ("$%.2f", "$%.0f"):
+                    tc["format"] = "dollar"
+                elif fmt in ("%d", "%.2f"):
+                    tc["format"] = "localized"
+                c["type_config"] = tc
+            out[col] = c
+        else:
+            out[col] = cfg
+    return out
+
+def _mivo_calc_totals(df, col_cfg, totals_opt):
+    """Calcula totales seguros sin mezclar monedas ni sumar promedios o porcentajes."""
+    if totals_opt is None or totals_opt is False or df is None or df.empty:
+        return []
+    if isinstance(totals_opt, list):
+        return totals_opt
+    # No sumar saldos si la tabla mezcla monedas distintas (ej. USD + VES)
+    if "moneda" in df.columns and df["moneda"].dropna().nunique() > 1:
+        return []
+    items = []
+    for col in df.columns:
+        if not pd.api.types.is_numeric_dtype(df[col]):
+            continue
+        lbl = col
+        if isinstance(col_cfg, dict) and col in col_cfg:
+            c = col_cfg[col]
+            lbl = c if isinstance(c, str) else (c.get("label") if isinstance(c, dict) else col) or col
+        if col in _MIVO_MONEY_COLS:
+            val = float(df[col].fillna(0).sum())
+            items.append((lbl, f"${val:,.2f}", True))
+        elif col in _MIVO_QTY_COLS:
+            val = int(round(float(df[col].fillna(0).sum())))
+            items.append((lbl, f"{val:,}", False))
+    return items[:4]
+
+def _mivo_render_totals_bar(totals_items):
+    if not totals_items:
+        return
+    pills = []
+    for lbl, val, is_money in totals_items:
+        cls = "mv-dt-tot-val mv-dt-tot-money" if is_money else "mv-dt-tot-val"
+        pills.append(
+            f'<div class="mv-dt-tot-item"><span class="mv-dt-tot-lbl">{lbl}</span>'
+            f'<span class="{cls}">{val}</span></div>'
+        )
+    st.markdown(
+        f'<div class="mv-dt-totals"><span class="mv-dt-tot-tag">Total</span>'
+        f'<div class="mv-dt-tot-items">{"".join(pills)}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+@st.dialog("Vista ampliada", width="large", icon=":material/table_chart:")
+def _mivo_table_expand_dialog(titulo, df_full, col_cfg, col_order, totals_opt):
+    st.markdown(f"#### {titulo}")
+    q_dlg = st.text_input("Buscar registros...", key="_mv_dlg_tbl_q", label_visibility="collapsed", placeholder="Buscar registros...")
+    df_v = df_full
+    if q_dlg and q_dlg.strip():
+        pat = q_dlg.strip().lower()
+        str_cols = [c for c in df_v.columns if not pd.api.types.is_numeric_dtype(df_v[c])]
+        if str_cols:
+            mask = df_v[str_cols].astype(str).apply(lambda col: col.str.lower().str.contains(pat, regex=False, na=False)).any(axis=1)
+            df_v = df_v[mask]
+    c_i, c_d = st.columns([3, 1], vertical_alignment="center")
+    with c_i:
+        st.caption(f"{len(df_v):,} de {len(df_full):,} registros")
+    with c_d:
+        csv_bytes = df_v.to_csv(index=False).encode("utf-8-sig")
+        st.download_button("Exportar CSV", data=csv_bytes, file_name="mivo_tabla.csv", mime="text/csv",
+                           icon=":material/download:", width="stretch", key="_mv_dlg_tbl_csv")
+    st.dataframe(df_v, width="stretch", hide_index=True, column_config=col_cfg, column_order=col_order,
+                 height=520, row_height=44, alt=titulo)
+    _mivo_render_totals_bar(_mivo_calc_totals(df_v, col_cfg, totals_opt))
+
+def MivoDataTable(
+    df,
+    *,
+    key,
+    title=None,
+    column_config=None,
+    column_order=None,
+    height="auto",
+    searchable="auto",
+    paginate="auto",
+    page_size=15,
+    exportable=True,
+    expandable=True,
+    totals="auto",
+    alt=None,
+    empty_msg="Sin registros para la selección actual.",
+):
+    """Componente corporativo Enterprise Data Grid para toda la plataforma MIVO Vision."""
+    if df is None or (isinstance(df, pd.DataFrame) and df.empty):
+        st.info(empty_msg)
+        return
+
+    df_src = df.copy()
+    n_total = len(df_src)
+    cfg_norm = _mivo_upgrade_col_config(df_src, column_config)
+
+    # Detectar si tiene ImageColumn (para evitar exportarla como data-uri gigante en CSV)
+    has_img = False
+    if isinstance(cfg_norm, dict):
+        for _c, _v in cfg_norm.items():
+            if isinstance(_v, dict) and isinstance(_v.get("type_config"), dict) and _v["type_config"].get("type") == "image":
+                has_img = True
+
+    show_search = (searchable is True) or (searchable == "auto" and n_total >= 8)
+    show_expand = expandable and (n_total >= 5)
+    show_export = exportable and (n_total >= 1)
+
+    with st.container(key=f"mv_grid_{key}"):
+        # 1. Encabezado corporativo (#323366) cuando se provee título
+        if title:
+            st.markdown(
+                f'<div class="mv-dt-header"><div class="mv-dt-title">{_MIVO_ICON_GRID}<span>{title}</span></div>'
+                f'<span class="mv-dt-badge">{n_total:,} {"registro" if n_total == 1 else "registros"}</span></div>',
+                unsafe_allow_html=True,
+            )
+
+        # 2. Barra de herramientas compacta (solo si hay búsqueda o acciones útiles)
+        df_view = df_src
+        if show_search or show_expand or (show_export and n_total >= 5):
+            if show_search:
+                c_q, c_exp, c_csv = st.columns([5.2, 0.75, 0.75], vertical_alignment="center", gap="small", wrap=False)
+                with c_q:
+                    q_txt = st.text_input(
+                        "Buscar registros",
+                        key=f"mv_q_{key}",
+                        placeholder="Buscar registros...",
+                        label_visibility="collapsed",
+                    )
+                if q_txt and q_txt.strip():
+                    pat = q_txt.strip().lower()
+                    str_cols = [c for c in df_view.columns if not pd.api.types.is_numeric_dtype(df_view[c]) and c != "foto_url"]
+                    if str_cols:
+                        mask = df_view[str_cols].astype(str).apply(
+                            lambda col: col.str.lower().str.contains(pat, regex=False, na=False)
+                        ).any(axis=1)
+                        df_view = df_view[mask]
+            else:
+                c_sp, c_exp, c_csv = st.columns([5.2, 0.75, 0.75], vertical_alignment="center", gap="small", wrap=False)
+                with c_sp:
+                    if not title:
+                        st.markdown(f'<span class="mv-dt-count-inline">{n_total:,} registros</span>', unsafe_allow_html=True)
+
+            with c_exp:
+                if show_expand:
+                    if st.button("", key=f"mv_exp_{key}", icon=":material/open_in_full:", width="stretch", help="Ver tabla ampliada"):
+                        _mivo_table_expand_dialog(title or "Detalle de registros", df_view, cfg_norm, column_order, totals)
+            with c_csv:
+                if show_export:
+                    df_csv = df_view.drop(columns=["foto_url"], errors="ignore") if has_img else df_view
+                    csv_data = df_csv.to_csv(index=False).encode("utf-8-sig")
+                    fname = re.sub(r"[^a-zA-Z0-9_-]+", "_", (title or key).lower()).strip("_") or "tabla"
+                    st.download_button(
+                        "",
+                        data=csv_data,
+                        file_name=f"mivo_{fname}.csv",
+                        mime="text/csv",
+                        icon=":material/download:",
+                        key=f"mv_csv_{key}",
+                        width="stretch",
+                        help="Exportar CSV",
+                    )
+
+        n_filtered = len(df_view)
+        if n_filtered == 0:
+            st.info("No se encontraron registros que coincidan con la búsqueda.")
+            return
+
+        # 3. Paginación para tablas extensas
+        use_pag = (paginate is True) or (paginate == "auto" and n_filtered > page_size)
+        df_page = df_view
+        if use_pag:
+            ps_key = f"mv_ps_{key}"
+            pg_key = f"mv_pg_{key}"
+            if ps_key not in st.session_state:
+                st.session_state[ps_key] = page_size
+            cur_ps = st.session_state[ps_key]
+            tot_pages = 1 if cur_ps == "Todos" else max(1, (n_filtered + int(cur_ps) - 1) // int(cur_ps))
+            cur_pg = max(1, min(st.session_state.get(pg_key, 1), tot_pages))
+            st.session_state[pg_key] = cur_pg
+            if cur_ps != "Todos":
+                ini_idx = (cur_pg - 1) * int(cur_ps)
+                fin_idx = min(n_filtered, ini_idx + int(cur_ps))
+                df_page = df_view.iloc[ini_idx:fin_idx]
+            else:
+                ini_idx, fin_idx = 0, n_filtered
+
+        # 4. Grid principal (sin índice técnico, altura de fila 44 px, ancho completo)
+        st.dataframe(
+            df_page,
+            width="stretch",
+            hide_index=True,
+            height=height,
+            column_config=cfg_norm,
+            column_order=column_order,
+            row_height=44,
+            alt=alt or title or "Tabla analítica MIVO Vision",
+        )
+
+        # 5. Fila de totales corporativa (#EEF3FA) sobre el conjunto filtrado completo
+        _mivo_render_totals_bar(_mivo_calc_totals(df_view, cfg_norm, totals))
+
+        # 6. Controles de paginación al pie
+        if use_pag:
+            c_cnt, c_ps, c_prev, c_pg, c_next = st.columns([3.2, 1.3, 0.55, 1.1, 0.55], vertical_alignment="center", gap="small")
+            with c_cnt:
+                if n_filtered != n_total:
+                    st.caption(f"Mostrando {ini_idx + 1:,}–{fin_idx:,} de {n_filtered:,} filtrados ({n_total:,} totales)")
+                else:
+                    st.caption(f"Mostrando {ini_idx + 1:,}–{fin_idx:,} de {n_filtered:,} registros")
+            with c_ps:
+                st.selectbox(
+                    "Registros por página",
+                    options=[10, 15, 25, 50, "Todos"],
+                    key=ps_key,
+                    label_visibility="collapsed",
+                )
+            with c_prev:
+                if st.button("", key=f"mv_prev_{key}", icon=":material/chevron_left:", disabled=(cur_pg <= 1), width="stretch", help="Página anterior"):
+                    st.session_state[pg_key] = cur_pg - 1
+                    st.rerun()
+            with c_pg:
+                st.markdown(f'<div class="mv-dt-page-ind">{cur_pg} / {tot_pages}</div>', unsafe_allow_html=True)
+            with c_next:
+                if st.button("", key=f"mv_next_{key}", icon=":material/chevron_right:", disabled=(cur_pg >= tot_pages), width="stretch", help="Página siguiente"):
+                    st.session_state[pg_key] = cur_pg + 1
+                    st.rerun()
+
+import re
 from sqlalchemy import create_engine, text
 from datetime import datetime, timedelta
 import random
@@ -269,7 +543,7 @@ section[data-testid="stSidebar"] {
     border-right: none !important;
     transition: width 0.22s ease, min-width 0.22s ease, max-width 0.22s ease, flex-basis 0.22s ease !important;
 }
-@media (min-width: 769px) {
+@media (min-width: 992px) {
     section[data-testid="stSidebar"]:not([aria-expanded="false"]) {
         width: var(--mv-sidebar-w) !important;
         min-width: var(--mv-sidebar-w) !important;
@@ -373,35 +647,137 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
 /* Inteligencia IA conserva su identidad púrpura en el ícono */
 [data-testid="stSidebar"] .st-key-menu_sugerencias button:not([kind="primary"]) [data-testid="stIconMaterial"] { color: #c58bd0 !important; }
 
-/* Filtros (provisional en el panel hasta la Fase 02) */
-[data-testid="stSidebar"] [data-testid="stExpander"] details {
-    background: rgba(255, 255, 255, 0.05) !important;
-    border: 1px solid rgba(255, 255, 255, 0.12) !important;
-    border-radius: 10px !important;
-}
-[data-testid="stSidebar"] [data-testid="stExpander"] summary p,
-[data-testid="stSidebar"] [data-testid="stExpander"] summary span {
-    color: #ffffff !important;
-    font-size: 13px !important;
-    font-weight: 600 !important;
-}
-[data-testid="stSidebar"] label,
-[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {
-    color: rgba(255, 255, 255, 0.78) !important;
-    font-weight: 500 !important;
-    font-size: 12.5px !important;
-}
-
 /* Pie del panel */
 .mv-sb-footer {
-    margin-top: 14px;
-    padding: 12px 6px 0 6px;
+    margin-top: auto;
+    padding: 16px 6px 0 6px;
     border-top: 1px solid rgba(255, 255, 255, 0.12);
     color: rgba(255, 255, 255, 0.72);
     font-size: 12px;
     line-height: 1.5;
 }
 .mv-sb-footer b { color: #ffffff; font-weight: 600; }
+
+/* =====================================================================
+   2b. BARRA DE FILTROS GENERALES, CHIPS ACTIVOS Y PANEL DERECHO
+   ===================================================================== */
+.st-key-mv_filterbar {
+    background: var(--mv-white);
+    border: 1px solid var(--mv-border);
+    border-radius: var(--mv-radius);
+    box-shadow: var(--mv-shadow);
+    padding: 12px 16px 14px 16px;
+    margin: 6px 0 8px 0;
+}
+.st-key-mv_filterbar [data-testid="stWidgetLabel"] p {
+    font-size: 12px !important;
+    color: var(--mv-text-2) !important;
+    font-weight: 600 !important;
+    margin-bottom: 2px !important;
+}
+.st-key-mv_btn_more_filters button {
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    min-height: 40px !important;
+    box-shadow: none !important;
+}
+.st-key-mv_btn_more_filters button[kind="secondary"] {
+    background: var(--mv-white) !important;
+    color: var(--mv-navy) !important;
+    border: 1px solid var(--mv-border) !important;
+}
+.st-key-mv_btn_more_filters button[kind="secondary"]:hover {
+    border-color: var(--mv-cyan) !important;
+    color: var(--mv-cyan) !important;
+    background: #f0f9fd !important;
+}
+.st-key-mv_btn_more_filters button[kind="primary"] {
+    background: var(--mv-navy) !important;
+    color: #ffffff !important;
+    border: 1px solid var(--mv-navy) !important;
+}
+.st-key-mv_btn_more_filters button p { color: inherit !important; font-size: 13px !important; }
+
+/* Chips de filtros activos (etiquetas removibles) */
+.st-key-mv_filter_chips {
+    margin: 2px 0 10px 0;
+    gap: 6px !important;
+}
+.st-key-mv_filter_chips [class*="st-key-chip_"] button {
+    background: #e6f5fb !important;
+    color: #0b5d7a !important;
+    border: 1px solid #bae6fd !important;
+    border-radius: 999px !important;
+    min-height: 28px !important;
+    padding: 2px 10px !important;
+    box-shadow: none !important;
+}
+.st-key-mv_filter_chips [class*="st-key-chip_"] button:hover {
+    background: #d0eef9 !important;
+    border-color: var(--mv-cyan) !important;
+}
+.st-key-mv_filter_chips [class*="st-key-chip_"] button p {
+    color: inherit !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+.st-key-mv_filter_chips [class*="st-key-chip_"] button [data-testid="stIconMaterial"] {
+    font-size: 15px !important;
+}
+.st-key-mv_btn_clear_bar button {
+    background: transparent !important;
+    color: var(--mv-text-2) !important;
+    border: 1px dashed var(--mv-border) !important;
+    border-radius: 999px !important;
+    min-height: 28px !important;
+    padding: 2px 10px !important;
+    box-shadow: none !important;
+}
+.st-key-mv_btn_clear_bar button:hover {
+    color: var(--mv-red) !important;
+    border-color: var(--mv-red) !important;
+    background: #fef2f2 !important;
+}
+.st-key-mv_btn_clear_bar button p { color: inherit !important; font-size: 12px !important; font-weight: 600 !important; }
+.mv-chips-count {
+    font-size: 12px; font-weight: 600; color: var(--mv-text-2);
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px;
+}
+
+/* Panel desplegable derecho de Filtros Maestros */
+[data-testid="stDialog"] [data-testid="stExpander"] details {
+    background: var(--mv-white) !important;
+    border: 1px solid var(--mv-border) !important;
+    border-radius: var(--mv-radius) !important;
+}
+[data-testid="stDialog"] [data-testid="stExpander"] summary [data-testid="stIconMaterial"] {
+    color: var(--mv-cyan) !important;
+}
+[data-testid="stDialog"] .st-key-dlg_btn_apply button {
+    background: var(--mv-navy) !important;
+    color: #ffffff !important;
+    border: 1px solid var(--mv-navy) !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+}
+[data-testid="stDialog"] .st-key-dlg_btn_apply button:hover {
+    background: var(--mv-navy-soft) !important;
+}
+[data-testid="stDialog"] .st-key-dlg_btn_apply button p { color: #ffffff !important; }
+[data-testid="stDialog"] .st-key-dlg_btn_clear button {
+    background: var(--mv-white) !important;
+    color: var(--mv-text) !important;
+    border: 1px solid var(--mv-border) !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+}
+.mv-cfg-kv {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; border-bottom: 1px solid var(--mv-border); font-size: 13px;
+}
+.mv-cfg-kv:last-child { border-bottom: none; }
+.mv-cfg-k { color: var(--mv-text-2); font-weight: 500; }
+.mv-cfg-v { color: var(--mv-text); font-weight: 600; }
 
 /* =====================================================================
    3. ENCABEZADO SUPERIOR
@@ -607,6 +983,125 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
 }
 [data-testid="stAlert"] { border-radius: var(--mv-radius) !important; }
 
+
+/* =====================================================================
+   5b. ENTERPRISE DATA GRID (MivoDataTable)
+   ===================================================================== */
+[class*="st-key-mv_grid_"] {
+    background: var(--mv-white);
+    border: 1px solid var(--mv-border);
+    border-radius: var(--mv-radius);
+    box-shadow: var(--mv-shadow);
+    padding: 0 0 8px 0;
+    margin-bottom: 14px;
+    overflow: hidden;
+}
+[class*="st-key-mv_grid_"] > [data-testid="stVerticalBlock"] {
+    gap: 0.45rem !important;
+}
+[class*="st-key-mv_grid_"] [data-testid="stHorizontalBlock"] {
+    padding: 4px 12px 0 12px;
+}
+[class*="st-key-mv_grid_"] [data-testid="stDataFrame"] {
+    border: none !important;
+    border-top: 1px solid var(--mv-border) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow-x: auto !important;
+}
+.mv-dt-header {
+    background: var(--mv-navy);
+    color: #ffffff;
+    padding: 11px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.mv-dt-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: #ffffff;
+    letter-spacing: -0.01em;
+}
+.mv-dt-badge {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.mv-dt-count-inline {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mv-text-2);
+}
+[class*="st-key-mv_grid_"] [class*="st-key-mv_exp_"] button,
+[class*="st-key-mv_grid_"] [class*="st-key-mv_csv_"] button,
+[class*="st-key-mv_grid_"] [class*="st-key-mv_prev_"] button,
+[class*="st-key-mv_grid_"] [class*="st-key-mv_next_"] button {
+    background: var(--mv-white) !important;
+    color: var(--mv-cyan) !important;
+    border: 1px solid var(--mv-border) !important;
+    border-radius: 8px !important;
+    min-height: 36px !important;
+    padding: 0 6px !important;
+    box-shadow: none !important;
+}
+[class*="st-key-mv_grid_"] [class*="st-key-mv_exp_"] button:hover,
+[class*="st-key-mv_grid_"] [class*="st-key-mv_csv_"] button:hover,
+[class*="st-key-mv_grid_"] [class*="st-key-mv_prev_"] button:hover,
+[class*="st-key-mv_grid_"] [class*="st-key-mv_next_"] button:hover {
+    border-color: var(--mv-cyan) !important;
+    background: #f0f9fd !important;
+}
+.mv-dt-totals {
+    background: var(--mv-total-row);
+    border-top: 1px solid var(--mv-border);
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.mv-dt-tot-tag {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--mv-navy);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.mv-dt-tot-items {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 18px;
+}
+.mv-dt-tot-item {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+}
+.mv-dt-tot-lbl { font-size: 12px; color: var(--mv-text-2); font-weight: 500; }
+.mv-dt-tot-val { font-size: 13.5px; color: var(--mv-text); font-weight: 700; }
+.mv-dt-tot-money { color: var(--mv-cyan); }
+.mv-dt-page-ind {
+    background: var(--mv-navy);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 8px;
+    padding: 6px 10px;
+    text-align: center;
+    white-space: nowrap;
+}
+
 /* Etiquetas / badges */
 .badge-lab {
     display: inline-block; padding: 3px 10px; border-radius: 9999px;
@@ -637,6 +1132,10 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
         padding-left: 1.2rem !important; padding-right: 1.2rem !important;
     }
 }
+@media (max-width: 991px) {
+    .st-key-mv_topbar [data-testid="stColumn"]:has(.st-key-mv_btn_toggle_sb),
+    .st-key-mv_topbar [data-testid="column"]:has(.st-key-mv_btn_toggle_sb) { display: none !important; }
+}
 @media (max-width: 768px) {
     .stMainBlockContainer, [data-testid="stMainBlockContainer"] {
         padding-top: 3.4rem !important; padding-left: 0.8rem !important; padding-right: 0.8rem !important;
@@ -649,6 +1148,11 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
     .st-key-mv_topbar [data-testid="stColumn"]:has(.st-key-mv_btn_toggle_sb),
     .st-key-mv_topbar [data-testid="column"]:has(.st-key-mv_btn_toggle_sb) { display: none !important; }
     .st-key-mv_topbar [data-testid="stColumn"], .st-key-mv_topbar [data-testid="column"] {
+        flex: 1 1 100% !important; min-width: 100% !important;
+    }
+    .st-key-mv_filterbar { padding: 10px 12px 12px 12px; }
+    .st-key-mv_filterbar [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; gap: 8px !important; }
+    .st-key-mv_filterbar [data-testid="stColumn"], .st-key-mv_filterbar [data-testid="column"] {
         flex: 1 1 100% !important; min-width: 100% !important;
     }
     .mv-top-meta { justify-content: flex-start; margin-bottom: 4px; }
@@ -1259,7 +1763,7 @@ MODULOS_ANALISIS = [
     ("sugerencias", "Inteligencia IA",   ":material/auto_awesome:",          "sparkles",         "MIVO Vision IA",    "De los datos a las decisiones."),
 ]
 MODULOS_ADMIN = [
-    ("configuracion", "Configuración", ":material/settings:", "settings", "Configuración", "Fuente de datos y estado de la conexión."),
+    ("configuracion", "Configuración", ":material/settings:", "settings", "Configuración tecnológica", "Fuente de datos, estado de conexión y parámetros técnicos."),
 ]
 MODULOS_INFO = {m[0]: m for m in MODULOS_ANALISIS + MODULOS_ADMIN}
 
@@ -1271,7 +1775,7 @@ if "sidebar_contraido" not in st.session_state:
 if st.session_state["sidebar_contraido"]:
     st.markdown("""
     <style>
-    @media (min-width: 769px) {
+    @media (min-width: 992px) {
         :root { --mv-sidebar-w: 72px; }
         section[data-testid="stSidebar"]:not([aria-expanded="false"]) {
             width: 72px !important;
@@ -1284,7 +1788,7 @@ if st.session_state["sidebar_contraido"]:
         }
         [data-testid="stSidebarUserContent"] { padding: 0 10px 12px 10px !important; }
         .mv-brand { justify-content: center; padding: 2px 0 12px 0; gap: 0; }
-        .mv-brand-text, .mv-nav-section, .mv-sb-footer, .st-key-sb_filters { display: none !important; }
+        .mv-brand-text, .mv-nav-section, .mv-sb-footer { display: none !important; }
         [data-testid="stSidebar"] [class*="st-key-menu_"] button {
             justify-content: center !important;
             padding: 8px 0 !important;
@@ -1308,8 +1812,9 @@ modo_datos = st.session_state["modo_datos"]
 modo_datos_solicitado = modo_datos
 error_conexion_mysql = None
 
-# Espacio reservado para el encabezado superior (se completa cuando se conocen los filtros)
+# Espacios reservados en orden visual: 1) Encabezado + título de módulo, 2) Barra de filtros generales y chips
 slot_encabezado = st.container()
+slot_filtros = st.container()
 
 # =========================================================================
 # PANEL LATERAL CORPORATIVO MIVO VISION
@@ -1356,14 +1861,6 @@ with st.sidebar:
     with st.container(key="sb_admin"):
         for _m in MODULOS_ADMIN:
             _boton_menu(_m)
-
-    # Filtros: permanecen en el panel de forma provisional (la Fase 02 los traslada a la barra superior)
-    with st.container(key="sb_filters"):
-        st.markdown('<div class="mv-nav-section">Filtros</div>', unsafe_allow_html=True)
-        fx_generales = st.expander("Filtros generales", expanded=True, icon=":material/apartment:")
-        fx_productos = st.expander("Productos e inventario", icon=":material/inventory_2:")
-        fx_proveedores = st.expander("Proveedores y compras", icon=":material/local_shipping:")
-        fx_clientes = st.expander("Clientes y cuentas por cobrar", icon=":material/group:")
 
     st.markdown(
         f'<div class="mv-sb-footer"><b>{PRODUCTO_INTEGRADO}</b><br>{PRODUCTO_FABRICANTE}</div>',
@@ -1437,32 +1934,343 @@ else:
         df_catalogo_prod = datos["productos"]
         modo_datos = "Simulación (Datos de Prueba)"
 
-# 1. Filtro por Zona Geográfica
-zonas_disponibles = sorted([z for z in df_sucursales["zona"].dropna().unique().tolist() if str(z).strip()]) if "zona" in df_sucursales else []
-zona_seleccionada = fx_generales.selectbox("Zona geográfica:", options=["Todas las zonas"] + zonas_disponibles)
-
-# Filtrar sucursales según zona
-df_sucursales_filtradas = df_sucursales.copy()
-if zona_seleccionada != "Todas las zonas":
-    df_sucursales_filtradas = df_sucursales_filtradas[df_sucursales_filtradas["zona"] == zona_seleccionada]
-
-# 2. Selector de Sucursal
-opciones_sucursales = {"Todas las sucursales de la zona" if zona_seleccionada != "Todas las zonas" else "Todas las sucursales": None}
-for _, row in df_sucursales_filtradas.iterrows():
-    cod_txt = f"[{row['codigo_sucursal']}] " if "codigo_sucursal" in row and pd.notna(row['codigo_sucursal']) else ""
-    ciudad_txt = f" - {row['ciudad']}" if pd.notna(row['ciudad']) else ""
-    zona_txt = f" ({row['zona']})" if pd.notna(row.get('zona')) and zona_seleccionada == "Todas las zonas" else ""
-    opciones_sucursales[f"{cod_txt}{row['nombre']}{ciudad_txt}{zona_txt}"] = int(row['id_sucursal'])
-
-sucursal_label = fx_generales.selectbox("Sede:", options=list(opciones_sucursales.keys()))
-id_sucursal = opciones_sucursales[sucursal_label]
-ids_sucursales_zona = df_sucursales_filtradas["id_sucursal"].tolist()
-
-# 3. Selector de Fechas
+# =========================================================================
+# FILTROS MAESTROS SINCRONIZADOS (Barra superior compacta + Panel derecho)
+# =========================================================================
 hoy = datetime.now().date()
 inicio_mes = hoy.replace(day=1)
-rango_fecha = fx_generales.date_input("Rango de fechas:", value=(inicio_mes, hoy), max_value=hoy)
 
+def _filtros_default():
+    return {
+        "zona": "Todas las zonas",
+        "id_sucursal": None,
+        "rango_fecha": (inicio_mes, hoy),
+        "id_linea": None,
+        "id_sublinea": None,
+        "id_lab": None,
+        "id_articulo": None,
+        "tipo_prov": "Todos los tipos",
+        "seg_prov": "Todos los segmentos",
+        "id_prov": None,
+        "id_cliente": None,
+    }
+
+if "filtros" not in st.session_state:
+    st.session_state["filtros"] = _filtros_default()
+if "filtros_rev" not in st.session_state:
+    st.session_state["filtros_rev"] = 0
+
+def _label_por_valor(opciones_dict, valor):
+    for k, v in opciones_dict.items():
+        if v == valor:
+            return k
+    return next(iter(opciones_dict.keys()))
+
+def _opt_sucursales(zona_sel):
+    df_f = df_sucursales.copy()
+    if zona_sel != "Todas las zonas" and "zona" in df_f.columns:
+        df_f = df_f[df_f["zona"] == zona_sel]
+    opts = {"Todas las sucursales de la zona" if zona_sel != "Todas las zonas" else "Todas las sucursales": None}
+    for _, row in df_f.iterrows():
+        cod_txt = f"[{row['codigo_sucursal']}] " if "codigo_sucursal" in row and pd.notna(row['codigo_sucursal']) else ""
+        ciudad_txt = f" - {row['ciudad']}" if pd.notna(row['ciudad']) else ""
+        zona_txt = f" ({row['zona']})" if pd.notna(row.get('zona')) and zona_sel == "Todas las zonas" else ""
+        opts[f"{cod_txt}{row['nombre']}{ciudad_txt}{zona_txt}"] = int(row['id_sucursal'])
+    return opts, df_f
+
+def _opt_lineas():
+    opts = {"Todas las líneas": None}
+    for _, row in df_lineas_cat.iterrows():
+        opts[f"[{row['codigo_linea']}] {row['descripcion_linea']}"] = int(row['id_linea'])
+    return opts
+
+def _opt_sublineas(id_lin):
+    df_f = df_sublineas_cat.copy()
+    if id_lin is not None and "id_linea" in df_f.columns:
+        df_f = df_f[(df_f["id_linea"] == id_lin) | (df_f["id_linea"].isna())]
+    opts = {"Todas las sublíneas": None}
+    for _, row in df_f.iterrows():
+        opts[f"[{row['codigo_sublinea']}] {row['descripcion_sublinea']}"] = int(row['id_sublinea'])
+    return opts, df_f
+
+def _opt_labs():
+    opts = {"Todos los laboratorios": None}
+    for _, row in df_labs_cat.iterrows():
+        opts[f"[{row['codigo_laboratorio']}] {row['nombre_laboratorio']}"] = int(row['id_laboratorio'])
+    return opts
+
+def _opt_articulos(id_lin, id_sub, id_lb):
+    df_f = df_catalogo_prod.copy()
+    if id_lin is not None and "id_linea" in df_f.columns:
+        df_f = df_f[df_f["id_linea"] == id_lin]
+    if id_sub is not None and "id_sublinea" in df_f.columns:
+        df_f = df_f[df_f["id_sublinea"] == id_sub]
+    if id_lb is not None and "id_laboratorio" in df_f.columns:
+        df_f = df_f[df_f["id_laboratorio"] == id_lb]
+    opts = {"Todos los artículos": None}
+    for _, row in df_f.iterrows():
+        sku_txt = f"[{row['codigo_articulo']}] " if pd.notna(row.get('codigo_articulo')) else ""
+        opts[f"{sku_txt}{row['nombre_producto']}"] = int(row['id_producto'])
+    return opts, df_f
+
+def _opt_tipos_prov():
+    map_desc = {}
+    if not df_tipos_prov_cat.empty:
+        for _, r_tp in df_tipos_prov_cat.iterrows():
+            map_desc[r_tp["codigo_tipo_proveedor"]] = r_tp["descripcion"]
+    disp = sorted([str(t).strip().upper() for t in df_provs_cat["tipo_proveedor"].dropna().unique().tolist() if str(t).strip()]) if "tipo_proveedor" in df_provs_cat else []
+    opts = {"Todos los tipos": "Todos los tipos"}
+    for t_cod in disp:
+        desc_t = f" - {map_desc[t_cod]}" if t_cod in map_desc else ""
+        opts[f"[{t_cod}]{desc_t}"] = t_cod
+    return opts
+
+def _opt_segs_prov():
+    map_desc = {}
+    if not df_segs_prov_cat.empty:
+        for _, r_sg in df_segs_prov_cat.iterrows():
+            map_desc[r_sg["codigo_segmento"]] = r_sg["descripcion"]
+    disp = sorted([str(s).strip().upper() for s in df_provs_cat["segmento"].dropna().unique().tolist() if str(s).strip()]) if "segmento" in df_provs_cat else []
+    opts = {"Todos los segmentos": "Todos los segmentos"}
+    for s_cod in disp:
+        desc_s = f" - {map_desc[s_cod]}" if s_cod in map_desc else ""
+        opts[f"[{s_cod}]{desc_s}"] = s_cod
+    return opts
+
+def _opt_provs(t_sel, s_sel):
+    df_f = df_provs_cat.copy()
+    if t_sel != "Todos los tipos" and "tipo_proveedor" in df_f.columns:
+        df_f = df_f[df_f["tipo_proveedor"].str.upper() == t_sel]
+    if s_sel != "Todos los segmentos" and "segmento" in df_f.columns:
+        df_f = df_f[df_f["segmento"].str.upper() == s_sel]
+    opts = {"Todos los proveedores": None}
+    for _, row in df_f.iterrows():
+        tipo_tag = f" ({row['tipo_proveedor']})" if pd.notna(row.get('tipo_proveedor')) else ""
+        seg_tag = f" [{row['segmento']}]" if pd.notna(row.get('segmento')) else ""
+        opts[f"[{row['codigo_proveedor']}] {row['nombre_proveedor']}{tipo_tag}{seg_tag}"] = int(row['id_proveedor'])
+    return opts, df_f
+
+def _opt_clientes():
+    opts = {"Todos los clientes": None}
+    for _, row in df_clientes_cat.iterrows():
+        tipo_t = f" ({row['tipo_cliente']})" if pd.notna(row.get('tipo_cliente')) else ""
+        opts[f"[{row['codigo_cliente']}] {row['nombre_cliente']}{tipo_t}"] = int(row['id_cliente'])
+    return opts
+
+# Catálogo de zonas y saneamiento del estado actual ante cambios de fuente de datos
+zonas_disponibles = sorted([z for z in df_sucursales["zona"].dropna().unique().tolist() if str(z).strip()]) if "zona" in df_sucursales else []
+zonas_opciones = ["Todas las zonas"] + zonas_disponibles
+
+flt = st.session_state["filtros"]
+if flt["zona"] not in zonas_opciones:
+    flt["zona"] = "Todas las zonas"
+
+opciones_sucursales, df_sucursales_filtradas = _opt_sucursales(flt["zona"])
+if flt["id_sucursal"] not in opciones_sucursales.values():
+    flt["id_sucursal"] = None
+
+lineas_opciones = _opt_lineas()
+if flt["id_linea"] not in lineas_opciones.values():
+    flt["id_linea"] = None
+
+sublineas_opciones, df_sublineas_filtradas = _opt_sublineas(flt["id_linea"])
+if flt["id_sublinea"] not in sublineas_opciones.values():
+    flt["id_sublinea"] = None
+
+labs_opciones = _opt_labs()
+if flt["id_lab"] not in labs_opciones.values():
+    flt["id_lab"] = None
+
+articulos_opciones, df_articulos_disponibles = _opt_articulos(flt["id_linea"], flt["id_sublinea"], flt["id_lab"])
+if flt["id_articulo"] not in articulos_opciones.values():
+    flt["id_articulo"] = None
+
+opciones_tipo_prov_dict = _opt_tipos_prov()
+if flt["tipo_prov"] not in opciones_tipo_prov_dict.values():
+    flt["tipo_prov"] = "Todos los tipos"
+
+opciones_seg_prov_dict = _opt_segs_prov()
+if flt["seg_prov"] not in opciones_seg_prov_dict.values():
+    flt["seg_prov"] = "Todos los segmentos"
+
+provs_opciones, df_provs_filtrados = _opt_provs(flt["tipo_prov"], flt["seg_prov"])
+if flt["id_prov"] not in provs_opciones.values():
+    flt["id_prov"] = None
+
+clientes_opciones = _opt_clientes()
+if flt["id_cliente"] not in clientes_opciones.values():
+    flt["id_cliente"] = None
+
+# Callbacks de la barra superior y chips removibles
+def _limpiar_todos_filtros():
+    st.session_state["filtros"] = _filtros_default()
+    st.session_state["filtros_rev"] += 1
+
+def _quitar_filtro(campo):
+    f = st.session_state["filtros"]
+    if campo == "zona":
+        f["zona"] = "Todas las zonas"
+        f["id_sucursal"] = None
+    elif campo == "id_sucursal":
+        f["id_sucursal"] = None
+    elif campo == "rango_fecha":
+        f["rango_fecha"] = (inicio_mes, hoy)
+    elif campo == "id_linea":
+        f["id_linea"] = None
+        f["id_sublinea"] = None
+        f["id_articulo"] = None
+    elif campo == "id_sublinea":
+        f["id_sublinea"] = None
+        f["id_articulo"] = None
+    elif campo == "id_lab":
+        f["id_lab"] = None
+        f["id_articulo"] = None
+    elif campo == "id_articulo":
+        f["id_articulo"] = None
+    elif campo == "tipo_prov":
+        f["tipo_prov"] = "Todos los tipos"
+        f["id_prov"] = None
+    elif campo == "seg_prov":
+        f["seg_prov"] = "Todos los segmentos"
+        f["id_prov"] = None
+    elif campo == "id_prov":
+        f["id_prov"] = None
+    elif campo == "id_cliente":
+        f["id_cliente"] = None
+    st.session_state["filtros_rev"] += 1
+
+def _sync_bar_zona(rev_val):
+    z = st.session_state.get(f"bar_zona_{rev_val}", "Todas las zonas")
+    f = st.session_state["filtros"]
+    f["zona"] = z
+    opts_s, _ = _opt_sucursales(z)
+    if f["id_sucursal"] not in opts_s.values():
+        f["id_sucursal"] = None
+    st.session_state["filtros_rev"] += 1
+
+def _sync_bar_sede(rev_val, opts_map):
+    lbl = st.session_state.get(f"bar_sede_{rev_val}")
+    st.session_state["filtros"]["id_sucursal"] = opts_map.get(lbl, None)
+
+def _sync_bar_fecha(rev_val):
+    val = st.session_state.get(f"bar_fecha_{rev_val}")
+    if isinstance(val, (tuple, list)) and len(val) >= 1:
+        st.session_state["filtros"]["rango_fecha"] = tuple(val)
+
+# Panel lateral derecho desplegable de Filtros Maestros (ejecuta como fragmento: sin consultas redundantes hasta Aplicar)
+@st.dialog("Filtros maestros", width=480, position="right", icon=":material/tune:")
+def _abrir_panel_filtros():
+    st.caption("Personaliza el alcance de tu análisis")
+
+    # Grupo 1: Filtros generales (sincronizados con la barra superior)
+    with st.expander("Filtros generales", expanded=True, icon=":material/apartment:"):
+        d_zona = st.selectbox("Zona geográfica", options=zonas_opciones, key="dlg_zona")
+        d_suc_opts, _ = _opt_sucursales(d_zona)
+        d_suc_keys = list(d_suc_opts.keys())
+        if st.session_state.get("dlg_sede") not in d_suc_opts:
+            st.session_state["dlg_sede"] = d_suc_keys[0]
+        d_sede_lbl = st.selectbox("Sede", options=d_suc_keys, key="dlg_sede")
+        d_id_suc = d_suc_opts[d_sede_lbl]
+        d_fecha = st.date_input("Rango de fechas", max_value=hoy, key="dlg_fecha")
+
+    # Grupo 2: Productos e inventario
+    _exp_prod = any(flt[k] is not None for k in ("id_linea", "id_sublinea", "id_lab", "id_articulo"))
+    with st.expander("Productos e inventario", expanded=_exp_prod, icon=":material/inventory_2:"):
+        d_lin_keys = list(lineas_opciones.keys())
+        if st.session_state.get("dlg_linea") not in lineas_opciones:
+            st.session_state["dlg_linea"] = d_lin_keys[0]
+        d_lin_lbl = st.selectbox("Línea de producto", options=d_lin_keys, key="dlg_linea")
+        d_id_lin = lineas_opciones[d_lin_lbl]
+
+        d_sub_opts, _ = _opt_sublineas(d_id_lin)
+        d_sub_keys = list(d_sub_opts.keys())
+        if st.session_state.get("dlg_sublinea") not in d_sub_opts:
+            st.session_state["dlg_sublinea"] = d_sub_keys[0]
+        d_sub_lbl = st.selectbox("Sublínea de producto", options=d_sub_keys, key="dlg_sublinea")
+        d_id_sub = d_sub_opts[d_sub_lbl]
+
+        d_lab_keys = list(labs_opciones.keys())
+        if st.session_state.get("dlg_lab") not in labs_opciones:
+            st.session_state["dlg_lab"] = d_lab_keys[0]
+        d_lab_lbl = st.selectbox("Laboratorio / Marca", options=d_lab_keys, key="dlg_lab")
+        d_id_lab = labs_opciones[d_lab_lbl]
+
+        d_art_opts, _ = _opt_articulos(d_id_lin, d_id_sub, d_id_lab)
+        d_art_keys = list(d_art_opts.keys())
+        if st.session_state.get("dlg_articulo") not in d_art_opts:
+            st.session_state["dlg_articulo"] = d_art_keys[0]
+        d_art_lbl = st.selectbox("Artículo / Producto", options=d_art_keys, key="dlg_articulo")
+        d_id_art = d_art_opts[d_art_lbl]
+
+    # Grupo 3: Proveedores y compras
+    _exp_prov = (flt["tipo_prov"] != "Todos los tipos") or (flt["seg_prov"] != "Todos los segmentos") or (flt["id_prov"] is not None)
+    with st.expander("Proveedores y compras", expanded=_exp_prov, icon=":material/local_shipping:"):
+        d_tp_keys = list(opciones_tipo_prov_dict.keys())
+        if st.session_state.get("dlg_tipo_prov") not in opciones_tipo_prov_dict:
+            st.session_state["dlg_tipo_prov"] = d_tp_keys[0]
+        d_tp_lbl = st.selectbox("Tipo de proveedor", options=d_tp_keys, key="dlg_tipo_prov")
+        d_tp_val = opciones_tipo_prov_dict[d_tp_lbl]
+
+        d_sg_keys = list(opciones_seg_prov_dict.keys())
+        if st.session_state.get("dlg_seg_prov") not in opciones_seg_prov_dict:
+            st.session_state["dlg_seg_prov"] = d_sg_keys[0]
+        d_sg_lbl = st.selectbox("Segmento de proveedor", options=d_sg_keys, key="dlg_seg_prov")
+        d_sg_val = opciones_seg_prov_dict[d_sg_lbl]
+
+        d_pr_opts, _ = _opt_provs(d_tp_val, d_sg_val)
+        d_pr_keys = list(d_pr_opts.keys())
+        if st.session_state.get("dlg_prov") not in d_pr_opts:
+            st.session_state["dlg_prov"] = d_pr_keys[0]
+        d_pr_lbl = st.selectbox("Proveedor / Droguería", options=d_pr_keys, key="dlg_prov")
+        d_id_pr = d_pr_opts[d_pr_lbl]
+
+    # Grupo 4: Clientes y cuentas por cobrar
+    _exp_cli = (flt["id_cliente"] is not None)
+    with st.expander("Clientes y cuentas por cobrar", expanded=_exp_cli, icon=":material/group:"):
+        d_cl_keys = list(clientes_opciones.keys())
+        if st.session_state.get("dlg_cliente") not in clientes_opciones:
+            st.session_state["dlg_cliente"] = d_cl_keys[0]
+        d_cl_lbl = st.selectbox("Cliente (CxC)", options=d_cl_keys, key="dlg_cliente")
+        d_id_cl = clientes_opciones[d_cl_lbl]
+
+    st.write("")
+    c_clr, c_app = st.columns(2, gap="small")
+    with c_clr:
+        if st.button("Limpiar filtros", key="dlg_btn_clear", width="stretch"):
+            st.session_state["filtros"] = _filtros_default()
+            st.session_state["filtros_rev"] += 1
+            st.rerun()
+    with c_app:
+        if st.button("Aplicar filtros", key="dlg_btn_apply", type="primary", width="stretch"):
+            if isinstance(d_fecha, (tuple, list)) and len(d_fecha) == 2:
+                _rf_apply = (d_fecha[0], d_fecha[1])
+            elif isinstance(d_fecha, (tuple, list)) and len(d_fecha) == 1:
+                _rf_apply = (d_fecha[0], d_fecha[0])
+            else:
+                _rf_apply = (inicio_mes, hoy)
+            st.session_state["filtros"] = {
+                "zona": d_zona,
+                "id_sucursal": d_id_suc,
+                "rango_fecha": _rf_apply,
+                "id_linea": d_id_lin,
+                "id_sublinea": d_id_sub,
+                "id_lab": d_id_lab,
+                "id_articulo": d_id_art,
+                "tipo_prov": d_tp_val,
+                "seg_prov": d_sg_val,
+                "id_prov": d_id_pr,
+                "id_cliente": d_id_cl,
+            }
+            st.session_state["filtros_rev"] += 1
+            st.rerun()
+
+# Resolver variables activas y etiquetas (100% compatibles con la lógica existente)
+zona_seleccionada = flt["zona"]
+sucursal_label = _label_por_valor(opciones_sucursales, flt["id_sucursal"])
+id_sucursal = flt["id_sucursal"]
+ids_sucursales_zona = df_sucursales_filtradas["id_sucursal"].tolist()
+
+rango_fecha = flt["rango_fecha"]
 if isinstance(rango_fecha, (tuple, list)) and len(rango_fecha) == 2:
     f_ini, f_fin = rango_fecha
 elif isinstance(rango_fecha, (tuple, list)) and len(rango_fecha) == 1:
@@ -1470,102 +2278,130 @@ elif isinstance(rango_fecha, (tuple, list)) and len(rango_fecha) == 1:
 else:
     f_ini, f_fin = inicio_mes, hoy
 
+linea_label = _label_por_valor(lineas_opciones, flt["id_linea"])
+id_linea_sel = flt["id_linea"]
+sublinea_label = _label_por_valor(sublineas_opciones, flt["id_sublinea"])
+id_sublinea_sel = flt["id_sublinea"]
+lab_label = _label_por_valor(labs_opciones, flt["id_lab"])
+id_lab_sel = flt["id_lab"]
+articulo_label = _label_por_valor(articulos_opciones, flt["id_articulo"])
+id_articulo_sel = flt["id_articulo"]
+tipo_prov_label = _label_por_valor(opciones_tipo_prov_dict, flt["tipo_prov"])
+tipo_prov_sel = flt["tipo_prov"]
+seg_prov_label = _label_por_valor(opciones_seg_prov_dict, flt["seg_prov"])
+seg_prov_sel = flt["seg_prov"]
+prov_label = _label_por_valor(provs_opciones, flt["id_prov"])
+id_prov_sel = flt["id_prov"]
+cliente_label = _label_por_valor(clientes_opciones, flt["id_cliente"])
+id_cliente_sel = flt["id_cliente"]
 
-# 4. Filtro por Línea de Producto (Categoría)
-lineas_opciones = {"Todas las líneas": None}
-for _, row in df_lineas_cat.iterrows():
-    lineas_opciones[f"[{row['codigo_linea']}] {row['descripcion_linea']}"] = int(row['id_linea'])
-linea_label = fx_productos.selectbox("Línea de producto:", options=list(lineas_opciones.keys()))
-id_linea_sel = lineas_opciones[linea_label]
+# Conteo y lista de etiquetas activas removibles
+def _acortar(txt, n=28):
+    return (txt[:n - 1] + "…") if len(txt) > n else txt
 
-# 5. Filtro por Sublínea de Producto
-df_sublineas_filtradas = df_sublineas_cat.copy()
-if id_linea_sel is not None and "id_linea" in df_sublineas_filtradas.columns:
-    df_sublineas_filtradas = df_sublineas_filtradas[(df_sublineas_filtradas["id_linea"] == id_linea_sel) | (df_sublineas_filtradas["id_linea"].isna())]
-
-sublineas_opciones = {"Todas las sublíneas": None}
-for _, row in df_sublineas_filtradas.iterrows():
-    sublineas_opciones[f"[{row['codigo_sublinea']}] {row['descripcion_sublinea']}"] = int(row['id_sublinea'])
-sublinea_label = fx_productos.selectbox("Sublínea de producto:", options=list(sublineas_opciones.keys()))
-id_sublinea_sel = sublineas_opciones[sublinea_label]
-
-# 6. Filtro por Laboratorio (Fabricante / Marca)
-labs_opciones = {"Todos los laboratorios": None}
-for _, row in df_labs_cat.iterrows():
-    labs_opciones[f"[{row['codigo_laboratorio']}] {row['nombre_laboratorio']}"] = int(row['id_laboratorio'])
-lab_label = fx_productos.selectbox("Laboratorio / Marca:", options=list(labs_opciones.keys()))
-id_lab_sel = labs_opciones[lab_label]
-
-# 6.1 Filtro por Artículo / Producto
-df_articulos_disponibles = df_catalogo_prod.copy()
-if id_linea_sel is not None and "id_linea" in df_articulos_disponibles.columns:
-    df_articulos_disponibles = df_articulos_disponibles[df_articulos_disponibles["id_linea"] == id_linea_sel]
-if id_sublinea_sel is not None and "id_sublinea" in df_articulos_disponibles.columns:
-    df_articulos_disponibles = df_articulos_disponibles[df_articulos_disponibles["id_sublinea"] == id_sublinea_sel]
-if id_lab_sel is not None and "id_laboratorio" in df_articulos_disponibles.columns:
-    df_articulos_disponibles = df_articulos_disponibles[df_articulos_disponibles["id_laboratorio"] == id_lab_sel]
-
-articulos_opciones = {"Todos los artículos": None}
-for _, row in df_articulos_disponibles.iterrows():
-    sku_txt = f"[{row['codigo_articulo']}] " if pd.notna(row.get('codigo_articulo')) else ""
-    articulos_opciones[f"{sku_txt}{row['nombre_producto']}"] = int(row['id_producto'])
-
-articulo_label = fx_productos.selectbox("Artículo / Producto:", options=list(articulos_opciones.keys()))
-id_articulo_sel = articulos_opciones[articulo_label]
-
-# 7. Filtro por Tipo de Proveedor (Alfanumérico 6 caracteres desde maestro_tipos_proveedor)
-map_desc_tipo = {}
-if "df_tipos_prov_cat" in locals() and not df_tipos_prov_cat.empty:
-    for _, r_tp in df_tipos_prov_cat.iterrows():
-        map_desc_tipo[r_tp["codigo_tipo_proveedor"]] = r_tp["descripcion"]
-
-tipos_prov_disponibles = sorted([str(t).strip().upper() for t in df_provs_cat["tipo_proveedor"].dropna().unique().tolist() if str(t).strip()]) if "tipo_proveedor" in df_provs_cat else []
-opciones_tipo_prov_dict = {"Todos los tipos": "Todos los tipos"}
-for t_cod in tipos_prov_disponibles:
-    desc_t = f" - {map_desc_tipo[t_cod]}" if t_cod in map_desc_tipo else ""
-    opciones_tipo_prov_dict[f"[{t_cod}]{desc_t}"] = t_cod
-
-tipo_prov_label = fx_proveedores.selectbox("Tipo de proveedor:", options=list(opciones_tipo_prov_dict.keys()))
-tipo_prov_sel = opciones_tipo_prov_dict[tipo_prov_label]
-
-# 7. Filtro por Segmento de Proveedor (Alfanumérico 6 caracteres desde maestro_segmentos_proveedor)
-map_desc_seg = {}
-if "df_segs_prov_cat" in locals() and not df_segs_prov_cat.empty:
-    for _, r_sg in df_segs_prov_cat.iterrows():
-        map_desc_seg[r_sg["codigo_segmento"]] = r_sg["descripcion"]
-
-segs_prov_disponibles = sorted([str(s).strip().upper() for s in df_provs_cat["segmento"].dropna().unique().tolist() if str(s).strip()]) if "segmento" in df_provs_cat else []
-opciones_seg_prov_dict = {"Todos los segmentos": "Todos los segmentos"}
-for s_cod in segs_prov_disponibles:
-    desc_s = f" - {map_desc_seg[s_cod]}" if s_cod in map_desc_seg else ""
-    opciones_seg_prov_dict[f"[{s_cod}]{desc_s}"] = s_cod
-
-seg_prov_label = fx_proveedores.selectbox("Segmento de proveedor:", options=list(opciones_seg_prov_dict.keys()))
-seg_prov_sel = opciones_seg_prov_dict[seg_prov_label]
-
-# Filtrar catálogo de proveedores por Tipo y Segmento si están seleccionados
-df_provs_filtrados = df_provs_cat.copy()
+chips_activos = []
+if zona_seleccionada != "Todas las zonas":
+    chips_activos.append(("zona", f"Zona: {_acortar(zona_seleccionada, 20)}"))
+if id_sucursal is not None:
+    chips_activos.append(("id_sucursal", f"Sede: {_acortar(sucursal_label, 24)}"))
+if (f_ini, f_fin) != (inicio_mes, hoy):
+    chips_activos.append(("rango_fecha", f"Período: {f_ini:%d/%m/%y}–{f_fin:%d/%m/%y}"))
+if id_linea_sel is not None:
+    chips_activos.append(("id_linea", f"Línea: {_acortar(linea_label, 24)}"))
+if id_sublinea_sel is not None:
+    chips_activos.append(("id_sublinea", f"Sublínea: {_acortar(sublinea_label, 24)}"))
+if id_lab_sel is not None:
+    chips_activos.append(("id_lab", f"Lab.: {_acortar(lab_label, 22)}"))
+if id_articulo_sel is not None:
+    chips_activos.append(("id_articulo", f"Art.: {_acortar(articulo_label, 24)}"))
 if tipo_prov_sel != "Todos los tipos":
-    df_provs_filtrados = df_provs_filtrados[df_provs_filtrados["tipo_proveedor"].str.upper() == tipo_prov_sel]
+    chips_activos.append(("tipo_prov", f"Tipo prov.: {tipo_prov_sel}"))
 if seg_prov_sel != "Todos los segmentos":
-    df_provs_filtrados = df_provs_filtrados[df_provs_filtrados["segmento"].str.upper() == seg_prov_sel]
+    chips_activos.append(("seg_prov", f"Seg. prov.: {seg_prov_sel}"))
+if id_prov_sel is not None:
+    chips_activos.append(("id_prov", f"Prov.: {_acortar(prov_label, 24)}"))
+if id_cliente_sel is not None:
+    chips_activos.append(("id_cliente", f"Cliente: {_acortar(cliente_label, 22)}"))
 
-# 8. Filtro por Proveedor / Droguería
-provs_opciones = {"Todos los proveedores": None}
-for _, row in df_provs_filtrados.iterrows():
-    tipo_tag = f" ({row['tipo_proveedor']})" if pd.notna(row.get('tipo_proveedor')) else ""
-    seg_tag = f" [{row['segmento']}]" if pd.notna(row.get('segmento')) else ""
-    provs_opciones[f"[{row['codigo_proveedor']}] {row['nombre_proveedor']}{tipo_tag}{seg_tag}"] = int(row['id_proveedor'])
-prov_label = fx_proveedores.selectbox("Proveedor / Droguería:", options=list(provs_opciones.keys()))
-id_prov_sel = provs_opciones[prov_label]
+n_filtros_avanzados = sum(1 for k, _ in chips_activos if k not in ("zona", "id_sucursal", "rango_fecha"))
+n_filtros_activos = len(chips_activos)
 
-# 9. Filtro por Cliente (Para CxC)
-clientes_opciones = {"Todos los clientes": None}
-for _, row in df_clientes_cat.iterrows():
-    tipo_t = f" ({row['tipo_cliente']})" if pd.notna(row.get('tipo_cliente')) else ""
-    clientes_opciones[f"[{row['codigo_cliente']}] {row['nombre_cliente']}{tipo_t}"] = int(row['id_cliente'])
-cliente_label = fx_clientes.selectbox("Cliente (CxC):", options=list(clientes_opciones.keys()))
-id_cliente_sel = clientes_opciones[cliente_label]
+# Renderizar barra compacta de filtros generales debajo del encabezado (en módulos analíticos)
+if modulo_activo != "configuracion":
+    _rev = st.session_state["filtros_rev"]
+    with slot_filtros:
+        with st.container(key="mv_filterbar"):
+            _cf1, _cf2, _cf3, _cf4 = st.columns([1.25, 1.85, 1.45, 1.05], vertical_alignment="bottom", gap="small")
+            with _cf1:
+                st.selectbox(
+                    "Zona geográfica",
+                    options=zonas_opciones,
+                    index=zonas_opciones.index(zona_seleccionada),
+                    key=f"bar_zona_{_rev}",
+                    on_change=_sync_bar_zona,
+                    args=(_rev,),
+                )
+            with _cf2:
+                _suc_keys = list(opciones_sucursales.keys())
+                st.selectbox(
+                    "Sede",
+                    options=_suc_keys,
+                    index=_suc_keys.index(sucursal_label) if sucursal_label in _suc_keys else 0,
+                    key=f"bar_sede_{_rev}",
+                    on_change=_sync_bar_sede,
+                    args=(_rev, opciones_sucursales),
+                )
+            with _cf3:
+                st.date_input(
+                    "Rango de fechas",
+                    value=rango_fecha,
+                    max_value=hoy,
+                    key=f"bar_fecha_{_rev}",
+                    on_change=_sync_bar_fecha,
+                    args=(_rev,),
+                )
+            with _cf4:
+                _lbl_mas = f"Más filtros ({n_filtros_activos})" if n_filtros_activos > 0 else "Más filtros"
+                if st.button(
+                    _lbl_mas,
+                    key="mv_btn_more_filters",
+                    icon=":material/tune:",
+                    type="primary" if n_filtros_avanzados > 0 else "secondary",
+                    width="stretch",
+                    help="Abrir filtros avanzados por producto, proveedor y cliente",
+                ):
+                    # Sembrar borrador del panel con los filtros actuales
+                    st.session_state["dlg_zona"] = zona_seleccionada
+                    st.session_state["dlg_sede"] = sucursal_label
+                    st.session_state["dlg_fecha"] = (f_ini, f_fin)
+                    st.session_state["dlg_linea"] = linea_label
+                    st.session_state["dlg_sublinea"] = sublinea_label
+                    st.session_state["dlg_lab"] = lab_label
+                    st.session_state["dlg_articulo"] = articulo_label
+                    st.session_state["dlg_tipo_prov"] = tipo_prov_label
+                    st.session_state["dlg_seg_prov"] = seg_prov_label
+                    st.session_state["dlg_prov"] = prov_label
+                    st.session_state["dlg_cliente"] = cliente_label
+                    _abrir_panel_filtros()
+
+        if chips_activos:
+            with st.container(key="mv_filter_chips", horizontal=True, vertical_alignment="center"):
+                st.markdown(f'<span class="mv-chips-count">Filtros activos ({n_filtros_activos}):</span>', unsafe_allow_html=True)
+                for _campo, _etq in chips_activos:
+                    st.button(
+                        _etq,
+                        key=f"chip_{_campo}",
+                        icon=":material/close:",
+                        on_click=_quitar_filtro,
+                        args=(_campo,),
+                        help=f"Quitar filtro ({_etq})",
+                    )
+                st.button(
+                    "Limpiar filtros",
+                    key="mv_btn_clear_bar",
+                    icon=":material/filter_alt_off:",
+                    on_click=_limpiar_todos_filtros,
+                )
 
 
 # =========================================================================
@@ -2270,8 +3106,8 @@ if modulo_activo == "ventas":
 
     with col_v6:
         st.markdown(render_kpi_card(
-            "Ticket Promedio", f"${ticket_prom:.2f}", "#e11d48",
-            icono_key="ticket", subtexto="Por operación", subtexto_color="#64748b",
+            "Ticket Promedio", f"${ticket_prom:.2f}", MV["navy"],
+            icono_key="ticket", subtexto="Por operación", subtexto_color=MV["text2"],
             valores_spark=_v_s_tkt, tipo_spark="linea", card_id="v_tkt", compacta=True
         ), unsafe_allow_html=True)
 
@@ -2343,8 +3179,8 @@ if modulo_activo == "ventas":
             y=df_dia_agg["ventas_contado"],
             name="Venta Contado",
             marker=dict(
-                color="#10B981",
-                line=dict(color="#059669", width=1)
+                color=MV["green"],
+                line=dict(color=MV["green_text"], width=1)
             ),
             customdata=custom_info,
             hovertemplate="<b>Contado:</b> $%{y:,.2f} (%{customdata[3]:,} ops)<extra></extra>"
@@ -2356,8 +3192,8 @@ if modulo_activo == "ventas":
             y=df_dia_agg["ventas_credito"],
             name="Venta Crédito",
             marker=dict(
-                color="#3B82F6",
-                line=dict(color="#1E3A8A", width=1)
+                color=MV["navy"],
+                line=dict(color=MV["navy"], width=1)
             ),
             customdata=custom_info,
             hovertemplate="<b>Crédito:</b> $%{y:,.2f} (%{customdata[5]:,} ops)<extra></extra>"
@@ -2369,8 +3205,8 @@ if modulo_activo == "ventas":
             y=df_dia_agg["ventas_cashea"],
             name="Venta Cashea",
             marker=dict(
-                color="#F59E0B",
-                line=dict(color="#D97706", width=1)
+                color=MV["amber"],
+                line=dict(color=MV["amber"], width=1)
             ),
             customdata=custom_info,
             hovertemplate="<b>Cashea:</b> $%{y:,.2f} (%{customdata[7]:,} ops)<extra></extra>"
@@ -2396,7 +3232,7 @@ if modulo_activo == "ventas":
             plot_bgcolor="#5a6876",
             paper_bgcolor="#475564",
             font=dict(color="#f1f5f9"),
-            margin=dict(l=40, r=20, t=50, b=40),
+            margin=dict(l=40, r=28, t=78, b=40),
             hoverlabel=dict(
                 bgcolor="rgba(15, 23, 42, 0.95)",
                 bordercolor="#0d9488",
@@ -2407,7 +3243,7 @@ if modulo_activo == "ventas":
             yaxis=dict(gridcolor="rgba(255, 255, 255, 0.08)", linecolor="rgba(255, 255, 255, 0.15)"),
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
         )
-        st.plotly_chart(aplicar_estilo_farma(fig_evol), use_container_width=True)
+        st.plotly_chart(aplicar_estilo_farma(fig_evol), width="stretch")
 
         # --- Nueva Sección: Evolución de Ventas, Ticket Promedio y Operaciones (granularidad adaptativa) ---
         df_v_mes = df_v_dia.copy()
@@ -2470,7 +3306,7 @@ if modulo_activo == "ventas":
                         x=df_mes_agg["periodo_mes"],
                         y=df_mes_agg["total_facturado"],
                         name="Facturación Total ($)",
-                        marker_color="#26c6da",
+                        marker_color=MV["cyan"],
                         customdata=df_mes_agg["unidades_vendidas"],
                         hovertemplate=f"<b>{lbl_periodo}:</b> %{{x}}<br><b>Venta Total:</b> $%{{y:,.2f}}<br><b>Unidades:</b> %{{customdata:,}} uds<extra></extra>"
                     ),
@@ -2486,7 +3322,7 @@ if modulo_activo == "ventas":
                         mode="lines+markers" if vista_diaria else "lines+markers+text",
                         text=[f"${v:.2f}" for v in df_mes_agg["ticket_promedio"]],
                         textposition="top center",
-                        line=dict(color="#f59e0b", width=3),
+                        line=dict(color=MV["amber"], width=3),
                         marker=dict(size=8),
                         hovertemplate="<b>Ticket Promedio:</b> $%{y:,.2f}<extra></extra>"
                     ),
@@ -2500,7 +3336,7 @@ if modulo_activo == "ventas":
                         y=df_mes_agg["numero_operaciones"],
                         name="Nº Operaciones",
                         mode="lines+markers",
-                        line=dict(color="#a78bfa", width=2, dash="dot"),
+                        line=dict(color=MV["navy"], width=2, dash="dot"),
                         marker=dict(size=7, symbol="square"),
                         hovertemplate="<b>Operaciones:</b> %{y:,}<extra></extra>"
                     ),
@@ -2517,14 +3353,12 @@ if modulo_activo == "ventas":
                     yaxis=dict(title="Monto Facturado ($) / Operaciones"),
                     yaxis2=dict(title="Ticket Promedio ($)", overlaying="y", side="right", showgrid=False)
                 )
-                st.plotly_chart(aplicar_estilo_farma(fig_mes), use_container_width=True)
+                st.plotly_chart(aplicar_estilo_farma(fig_mes), width="stretch")
 
             with col_m_metr:
                 st.markdown(f"##### Desglose {'Diario' if vista_diaria else 'Mensual'}")
-                st.dataframe(
+                MivoDataTable(
                     df_mes_agg[["periodo_mes", "total_facturado", "ticket_promedio", "numero_operaciones", "unidades_vendidas"]],
-                    use_container_width=True,
-                    hide_index=True,
                     column_config={
                         "periodo_mes": lbl_periodo,
                         "total_facturado": st.column_config.NumberColumn("Ventas ($)", format="$%.2f"),
@@ -2532,7 +3366,7 @@ if modulo_activo == "ventas":
                         "numero_operaciones": st.column_config.NumberColumn("Tickets", format="%d"),
                         "unidades_vendidas": st.column_config.NumberColumn("Unidades", format="%d")
                     }
-                )
+                , key="tbl_01", title=f"Desglose {'diario' if vista_diaria else 'mensual'}")
     else:
         st.warning("No hay registros de ventas para esta selección.")
 
@@ -2591,133 +3425,52 @@ if modulo_activo == "ventas":
                 margin=dict(l=40, r=20, t=30, b=40),
                 xaxis=dict(gridcolor="rgba(255, 255, 255, 0.08)", linecolor="rgba(255, 255, 255, 0.15)")
             )
-            st.plotly_chart(aplicar_estilo_farma(fig_p), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_p), width="stretch")
         else:
             st.info("Sin registros de productos.")
 
     with col_lab:
         col_t_l_sub1, col_t_l_sub2 = st.tabs(["Laboratorios", "Sublíneas"])
         with col_t_l_sub1:
-            st.markdown("#### Participación de Laboratorios (3D Interactive Donut)")
+            st.markdown("#### Participación de laboratorios")
             if not df_v_prod.empty:
                 df_lab_agg = df_v_prod.groupby("nombre_laboratorio").agg(
                     total_venta_monto=("total_venta_monto", "sum"),
                     unidades_vendidas=("unidades_vendidas", "sum")
                 ).reset_index().sort_values("total_venta_monto", ascending=False)
 
-                # Si hay más de 10 laboratorios, tomar Top 10 y agrupar el resto en "Otros"
-                if len(df_lab_agg) > 10:
-                    top10_labs = df_lab_agg.head(10)
-                    otros_labs = df_lab_agg.iloc[10:]
+                if len(df_lab_agg) > 8:
+                    top_labs = df_lab_agg.head(8)
+                    otros_labs = df_lab_agg.iloc[8:]
                     fila_otros = pd.DataFrame([{
-                        "nombre_laboratorio": "Otros",
+                        "nombre_laboratorio": "Otros laboratorios",
                         "total_venta_monto": otros_labs["total_venta_monto"].sum(),
                         "unidades_vendidas": otros_labs["unidades_vendidas"].sum()
                     }])
-                    df_lab_agg = pd.concat([top10_labs, fila_otros], ignore_index=True)
+                    df_lab_agg = pd.concat([top_labs, fila_otros], ignore_index=True)
 
-                # Preparar datos JSON para Highcharts 3D Donut
-                total_monto_labs = df_lab_agg["total_venta_monto"].sum()
-                colores_3d = ["#38bdf8", "#fb7185", "#34d399", "#fb923c", "#a78bfa", "#facc15", "#818cf8", "#f43f5e", "#2dd4bf", "#c084fc", "#94a3b8"]
-                
-                datos_3d_json = []
-                for idx, r_lab in df_lab_agg.iterrows():
-                    pct = (r_lab["total_venta_monto"] / total_monto_labs * 100) if total_monto_labs > 0 else 0
-                    color_item = colores_3d[idx % len(colores_3d)]
-                    datos_3d_json.append({
-                        "name": r_lab["nombre_laboratorio"],
-                        "y": round(float(r_lab["total_venta_monto"]), 2),
-                        "color": color_item,
-                        "pct": f"{pct:.1f}%",
-                        "uds": int(r_lab["unidades_vendidas"])
-                    })
-
-                html_highcharts_3d = f"""
-                <!DOCTYPE html>
-                <html>
-                <head>
-                    <meta charset="utf-8">
-                    <script src="https://code.highcharts.com/highcharts.js"></script>
-                    <script src="https://code.highcharts.com/highcharts-3d.js"></script>
-                    <style>
-                        body {{
-                            background: #ffffff;
-                            border: 1px solid #e2e8f0;
-                            border-radius: 16px;
-                            margin: 0;
-                            padding: 0;
-                            font-family: 'Inter', sans-serif;
-                            overflow: hidden;
-                            box-sizing: border-box;
-                        }}
-                        #container3d {{
-                            width: 100%;
-                            height: 380px;
-                        }}
-                    </style>
-                </head>
-                <body>
-                    <div id="container3d"></div>
-                    <script>
-                        Highcharts.chart('container3d', {{
-                            chart: {{
-                                type: 'pie',
-                                backgroundColor: 'transparent',
-                                options3d: {{
-                                    enabled: true,
-                                    alpha: 58,
-                                    beta: 0,
-                                    depth: 42
-                                }}
-                            }},
-                            title: {{
-                                text: null
-                            }},
-                            tooltip: {{
-                                backgroundColor: 'rgba(15, 23, 42, 0.94)',
-                                borderColor: '#0070e0',
-                                borderRadius: 10,
-                                style: {{
-                                    color: '#f8fafc',
-                                    fontSize: '13px'
-                                }},
-                                formatter: function () {{
-                                    return '<b>' + this.point.name + '</b><br/>' +
-                                           'Venta Total: <b>$' + Highcharts.numberFormat(this.y, 2) + '</b><br/>' +
-                                           'Participación: <b>' + this.point.pct + '</b><br/>' +
-                                           'Unidades: <b>' + Highcharts.numberFormat(this.point.uds, 0) + ' uds</b>';
-                                }}
-                            }},
-                            plotOptions: {{
-                                pie: {{
-                                    innerSize: '55%',
-                                    depth: 42,
-                                    allowPointSelect: true,
-                                    cursor: 'pointer',
-                                    dataLabels: {{
-                                        enabled: true,
-                                        format: '<span style="color:#1e293b; font-weight:600;">{{point.name}}</span>: <span style="color:#475569;">{{point.pct}}</span>',
-                                        connectorColor: '#cbd5e1',
-                                        style: {{
-                                            textOutline: 'none',
-                                            fontSize: '11px'
-                                        }}
-                                    }}
-                                }}
-                            }},
-                            series: [{{
-                                name: 'Ventas',
-                                data: {json.dumps(datos_3d_json)}
-                            }}],
-                            credits: {{
-                                enabled: false
-                            }}
-                        }});
-                    </script>
-                </body>
-                </html>
-                """
-                components.html(html_highcharts_3d, height=390)
+                fig_lab_donut = px.pie(
+                    df_lab_agg,
+                    names="nombre_laboratorio",
+                    values="total_venta_monto",
+                    hole=0.52,
+                    color_discrete_sequence=MV_COLORWAY,
+                    custom_data=["unidades_vendidas"]
+                )
+                fig_lab_donut.update_traces(
+                    textposition="inside",
+                    textinfo="percent",
+                    hovertemplate="<b>Laboratorio:</b> %{label}<br>"
+                                  "<b>Venta Total:</b> $%{value:,.2f}<br>"
+                                  "<b>Participación:</b> %{percent}<br>"
+                                  "<b>Unidades:</b> %{customdata[0]:,} uds<extra></extra>"
+                )
+                fig_lab_donut.update_layout(
+                    height=380,
+                    margin=dict(l=16, r=16, t=24, b=24),
+                    legend=dict(orientation="v", yanchor="middle", y=0.5, xanchor="left", x=1.02)
+                )
+                st.plotly_chart(aplicar_estilo_farma(fig_lab_donut), width="stretch")
             else:
                 st.info("Sin registros de laboratorio.")
 
@@ -2733,8 +3486,8 @@ if modulo_activo == "ventas":
                     df_sublin_agg,
                     names="descripcion_sublinea",
                     values="total_venta_monto",
-                    hole=0.4,
-                    color_discrete_sequence=px.colors.qualitative.Safe,
+                    hole=0.52,
+                    color_discrete_sequence=MV_COLORWAY,
                     custom_data=["unidades_vendidas"]
                 )
                 fig_subl_v.update_traces(
@@ -2743,7 +3496,7 @@ if modulo_activo == "ventas":
                                   "<b>Participación:</b> %{percent}<br>" +
                                   "<b>Unidades Vendidas:</b> %{customdata[0]:,}<extra></extra>"
                 )
-                st.plotly_chart(aplicar_estilo_farma(fig_subl_v), use_container_width=True)
+                st.plotly_chart(aplicar_estilo_farma(fig_subl_v), width="stretch")
             else:
                 st.info("Sin registros de sublínea.")
 
@@ -2790,16 +3543,13 @@ if modulo_activo == "ventas":
                 hovertemplate="<b>%{y}</b> [%{customdata[0]}]<br><b>Facturación:</b> $%{x:,.2f}<br><b>Unidades:</b> %{customdata[1]:,} uds<br><b>Artículos Activos:</b> %{customdata[2]}<extra></extra>"
             )
             fig_vsuc.update_layout(yaxis={'categoryorder':'total ascending'}, height=340)
-            st.plotly_chart(aplicar_estilo_farma(fig_vsuc), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_vsuc), width="stretch")
 
         with col_t_vsuc:
             tot_gral_v = df_suc_v_agg["total_facturado"].sum()
             df_suc_v_agg["participacion"] = (df_suc_v_agg["total_facturado"] / tot_gral_v * 100) if tot_gral_v > 0 else 0
-            st.markdown("##### Ranking de Sucursales")
-            st.dataframe(
+            MivoDataTable(
                 df_suc_v_agg[["codigo_sucursal", "nombre_sucursal", "total_facturado", "unidades_vendidas", "participacion"]],
-                use_container_width=True,
-                hide_index=True,
                 column_config={
                     "codigo_sucursal": "Cód.",
                     "nombre_sucursal": "Farmacia",
@@ -2807,12 +3557,11 @@ if modulo_activo == "ventas":
                     "unidades_vendidas": st.column_config.NumberColumn("Unidades", format="%d"),
                     "participacion": st.column_config.NumberColumn("% Part.", format="%.1f%%")
                 }
-            )
+            , key="tbl_02", title="Ranking de Sucursales")
 
     st.divider()
 
     # Tabla Resumen de Ventas por Laboratorio
-    st.markdown("#### Resumen de Ventas por Laboratorio")
     if not df_v_prod.empty:
         df_resumen_lab = df_v_prod.groupby(["codigo_laboratorio", "nombre_laboratorio"]).agg(
             total_articulos=("id_producto", "nunique"),
@@ -2825,9 +3574,8 @@ if modulo_activo == "ventas":
         df_resumen_lab["precio_promedio"] = round(df_resumen_lab["total_venta_monto"] / df_resumen_lab["unidades_vendidas"], 2)
         df_resumen_lab = df_resumen_lab.sort_values("total_venta_monto", ascending=False)
 
-        st.dataframe(
+        MivoDataTable(
             df_resumen_lab,
-            use_container_width=True,
             column_config={
                 "codigo_laboratorio": "Cód. Lab",
                 "nombre_laboratorio": "Laboratorio / Marca",
@@ -2837,7 +3585,7 @@ if modulo_activo == "ventas":
                 "total_venta_monto": st.column_config.NumberColumn("Total Facturado ($)", format="$%.2f"),
                 "participacion": st.column_config.NumberColumn("% Participación", format="%.2f%%")
             }
-        )
+        , key="tbl_03", title="Resumen de Ventas por Laboratorio")
     else:
         st.info("Sin registros de laboratorios para este período.")
 
@@ -2924,11 +3672,10 @@ if modulo_activo == "ventas":
         if "descripcion_sublinea" in df_v_prod.columns:
             cfg_art_v["descripcion_sublinea"] = "Sublínea"
 
-        st.dataframe(
+        MivoDataTable(
             df_detalle_art,
-            use_container_width=True,
             column_config=cfg_art_v
-        )
+        , key="tbl_04", title="Detalle de ventas por artículo")
     else:
         st.info("Sin registros de artículos vendidos para este período.")
 
@@ -2985,9 +3732,8 @@ if modulo_activo == "ventas":
             ascending=[True, False]
         )
 
-        st.dataframe(
+        MivoDataTable(
             df_tabla_prod_suc,
-            use_container_width=True,
             height=420,
             column_config={
                 "codigo_sucursal": "Cód. Sucursal",
@@ -2999,10 +3745,10 @@ if modulo_activo == "ventas":
                 "precio_promedio": st.column_config.NumberColumn("Precio Prom. ($)", format="$%.2f"),
                 "total_venta_monto": st.column_config.NumberColumn("Total Facturado ($)", format="$%.2f")
             }
-        )
+        , key="tbl_05", title="Productos vendidos por sucursal")
 
-        # Resumen Visual con Badges de Laboratorios (Muestra destacada Top 10)
-        with st.expander("Vista Rápida Estilizada con Badges de Laboratorio", expanded=False):
+        # Vista rápida estilizada con badges de laboratorio (sin iframe components.html obsoleto)
+        with st.expander("Vista rápida estilizada con badges de laboratorio", expanded=False, icon=":material/label:"):
             def badge_lab_html(nombre_lab):
                 n_lower = str(nombre_lab).lower()
                 if "pfizer" in n_lower:
@@ -3021,47 +3767,34 @@ if modulo_activo == "ventas":
             for _, r_b in df_tabla_prod_suc.head(15).iterrows():
                 b_html = badge_lab_html(r_b["nombre_laboratorio"])
                 fila = (
-                    '<tr style="border-bottom: 1px solid #f1f5f9;">'
-                    f'<td style="padding: 10px 14px; font-weight: 600; color: #0070e0;">[{r_b["codigo_sucursal"]}] {r_b["nombre_sucursal"]}</td>'
-                    f'<td style="padding: 10px 14px; color: #64748b; font-family: monospace;">{r_b["codigo_articulo"]}</td>'
-                    f'<td style="padding: 10px 14px; color: #0f172a; font-weight: 500;">{r_b["nombre_producto"]}</td>'
-                    f'<td style="padding: 10px 14px;">{b_html}</td>'
-                    f'<td style="padding: 10px 14px; text-align: right; color: #334155;">{int(r_b["unidades_vendidas"]):,}</td>'
-                    f'<td style="padding: 10px 14px; text-align: right; color: #16a34a; font-weight: 700;">${r_b["total_venta_monto"]:,.2f}</td>'
+                    '<tr style="border-bottom: 1px solid #E2E8F0;">'
+                    f'<td style="padding: 11px 14px; font-weight: 600; color: #323366;">[{r_b["codigo_sucursal"]}] {r_b["nombre_sucursal"]}</td>'
+                    f'<td style="padding: 11px 14px; color: #64748B; font-family: monospace;">{r_b["codigo_articulo"]}</td>'
+                    f'<td style="padding: 11px 14px; color: #1E293B; font-weight: 500;">{r_b["nombre_producto"]}</td>'
+                    f'<td style="padding: 11px 14px;">{b_html}</td>'
+                    f'<td style="padding: 11px 14px; text-align: right; color: #1E293B;">{int(r_b["unidades_vendidas"]):,}</td>'
+                    f'<td style="padding: 11px 14px; text-align: right; color: #0099CD; font-weight: 700;">${r_b["total_venta_monto"]:,.2f}</td>'
                     '</tr>'
                 )
                 filas_html.append(fila)
 
             tabla_estilizada = (
-                '<style>'
-                'body { margin: 0; font-family: Inter, -apple-system, sans-serif; background: transparent; }'
-                '.badge-lab { display: inline-block; padding: 3px 10px; border-radius: 9999px; font-size: 0.76rem; font-weight: 600; }'
-                '.badge-pfizer { background: #dbeafe; color: #1d4ed8; }'
-                '.badge-novartis { background: #ede9fe; color: #6d28d9; }'
-                '.badge-leti { background: #cffafe; color: #0e7490; }'
-                '.badge-calox { background: #ffedd5; color: #c2410c; }'
-                '.badge-other { background: #f1f5f9; color: #475569; }'
-                'tbody tr:hover { background: #f8fafc; }'
-                '</style>'
-                '<div style="background: #ffffff; border-radius: 14px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 3px 12px rgba(15,23,42,0.05);">'
-                '<table style="width: 100%; border-collapse: collapse; font-size: 0.86rem;">'
+                '<div style="background:#FFFFFF;border-radius:12px;border:1px solid #E2E8F0;overflow-x:auto;">'
+                '<table style="width:100%;border-collapse:collapse;font-size:13.5px;min-width:640px;">'
                 '<thead>'
-                '<tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; text-transform: uppercase; font-size: 0.73rem; letter-spacing: 0.04em; color: #475569;">'
-                '<th style="padding: 10px 14px; text-align: left;">Sucursal</th>'
-                '<th style="padding: 10px 14px; text-align: left;">Cód. Artículo</th>'
-                '<th style="padding: 10px 14px; text-align: left;">Producto</th>'
-                '<th style="padding: 10px 14px; text-align: left;">Laboratorio</th>'
-                '<th style="padding: 10px 14px; text-align: right;">Unidades</th>'
-                '<th style="padding: 10px 14px; text-align: right;">Total Facturado</th>'
+                '<tr style="background:#323366;color:#FFFFFF;text-transform:uppercase;font-size:11.5px;letter-spacing:0.04em;">'
+                '<th style="padding:11px 14px;text-align:left;">Sucursal</th>'
+                '<th style="padding:11px 14px;text-align:left;">Cód. Artículo</th>'
+                '<th style="padding:11px 14px;text-align:left;">Producto</th>'
+                '<th style="padding:11px 14px;text-align:left;">Laboratorio</th>'
+                '<th style="padding:11px 14px;text-align:right;">Unidades</th>'
+                '<th style="padding:11px 14px;text-align:right;">Total Facturado</th>'
                 '</tr>'
                 '</thead>'
-                '<tbody>'
-                + "".join(filas_html) +
-                '</tbody>'
-                '</table>'
-                '</div>'
+                '<tbody>' + "".join(filas_html) + '</tbody>'
+                '</table></div>'
             )
-            components.html(tabla_estilizada, height=450, scrolling=True)
+            st.html(tabla_estilizada)
     else:
         st.info("Sin registros de productos por sucursal para este período.")
 
@@ -3105,20 +3838,20 @@ elif modulo_activo == "compras":
     col_cmp1, col_cmp2, col_cmp3, col_cmp4, col_cmp5 = st.columns(5, gap="small")
     with col_cmp1:
         st.markdown(render_kpi_card(
-            "Inversión Total", f"${tot_comp_monto:,.2f}", "#16a34a",
-            icono_key="box", subtexto=f"{cant_proveedores_activos} proveedores activos", subtexto_color="#16a34a",
+            "Inversión Total", f"${tot_comp_monto:,.2f}", MV["green"],
+            icono_key="box", subtexto=f"{cant_proveedores_activos} proveedores activos", subtexto_color=MV["green"],
             valores_spark=_c_s_tot, tipo_spark="linea", card_id="cmp_tot", compacta=True
         ), unsafe_allow_html=True)
     with col_cmp2:
         st.markdown(render_kpi_card(
-            "Compras Contado", f"${tot_cmp_contado:,.2f}", "#059669",
-            icono_key="cash", subtexto=f"{pct_cmp_con:.1f}% del total", subtexto_color="#059669",
+            "Compras Contado", f"${tot_cmp_contado:,.2f}", MV["green_text"],
+            icono_key="cash", subtexto=f"{pct_cmp_con:.1f}% del total", subtexto_color=MV["green_text"],
             valores_spark=_c_s_con, tipo_spark="linea", card_id="cmp_con", compacta=True
         ), unsafe_allow_html=True)
     with col_cmp3:
         st.markdown(render_kpi_card(
-            "Compras Crédito", f"${tot_cmp_credito:,.2f}", "#2563eb",
-            icono_key="credit", subtexto=f"{pct_cmp_cre:.1f}% del total", subtexto_color="#2563eb",
+            "Compras Crédito", f"${tot_cmp_credito:,.2f}", MV["navy"],
+            icono_key="credit", subtexto=f"{pct_cmp_cre:.1f}% del total", subtexto_color=MV["navy"],
             valores_spark=_c_s_cre, tipo_spark="linea", card_id="cmp_cre", compacta=True
         ), unsafe_allow_html=True)
     with col_cmp4:
@@ -3166,7 +3899,7 @@ elif modulo_activo == "compras":
                 x=df_c_dia_agg["fecha"],
                 y=df_c_dia_agg["compras_contado"],
                 name="Compra Contado",
-                marker_color="#27ae60",
+                marker_color=MV["green"],
                 customdata=custom_info_cmp,
                 hovertemplate="<b>Contado:</b> $%{y:,.2f}<extra></extra>"
             ))
@@ -3176,7 +3909,7 @@ elif modulo_activo == "compras":
                 x=df_c_dia_agg["fecha"],
                 y=df_c_dia_agg["compras_credito"],
                 name="Compra Crédito",
-                marker_color="#e67e22",
+                marker_color=MV["navy"],
                 customdata=custom_info_cmp,
                 hovertemplate="<b>Crédito:</b> $%{y:,.2f}<extra></extra>"
             ))
@@ -3198,9 +3931,10 @@ elif modulo_activo == "compras":
                 hovermode="x unified",
                 xaxis_title="Fecha",
                 yaxis_title="Monto Inversión ($)",
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+                margin=dict(l=40, r=28, t=78, b=40),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5)
             )
-            st.plotly_chart(aplicar_estilo_farma(fig_cf), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_cf), width="stretch")
         else:
             st.info("Sin compras registradas para estos filtros.")
 
@@ -3253,7 +3987,7 @@ elif modulo_activo == "compras":
                               "<b>Unidades Compradas:</b> %{customdata[1]:,}<extra></extra>"
             )
             fig_tprv.update_layout(yaxis={'categoryorder':'total ascending'})
-            st.plotly_chart(aplicar_estilo_farma(fig_tprv), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_tprv), width="stretch")
         else:
             st.info("Sin datos para tipos de proveedor.")
 
@@ -3303,12 +4037,12 @@ elif modulo_activo == "compras":
                               "<b>Unidades Compradas:</b> %{customdata[1]:,}<extra></extra>"
             )
             fig_seg.update_layout(yaxis={'categoryorder':'total ascending'})
-            st.plotly_chart(aplicar_estilo_farma(fig_seg), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_seg), width="stretch")
         else:
             st.info("Sin datos para segmentos de proveedor.")
 
     with col_c_der:
-        col_t_prov, col_c_crit_prov = st.columns([2, 1])
+        col_t_prov, col_c_crit_prov = st.columns([1.3, 1.1], vertical_alignment="bottom")
         with col_t_prov:
             st.markdown("#### Top 10 Droguerías / Provs")
         with col_c_crit_prov:
@@ -3329,12 +4063,12 @@ elif modulo_activo == "compras":
                 df_top_prov = df_c_prov.sort_values("total_compra_monto", ascending=False).head(10)
                 eje_x_prov = "total_compra_monto"
                 lbl_x_prov = "Inversión ($)"
-                paleta_prov = "Oranges"
+                paleta_prov = ["#BAE6FD", "#0099CD", "#323366"]
             else:
                 df_top_prov = df_c_prov.sort_values("unidades_compradas", ascending=False).head(10)
                 eje_x_prov = "unidades_compradas"
                 lbl_x_prov = "Unidades Compradas"
-                paleta_prov = "YlOrBr"
+                paleta_prov = ["#C7ECD7", "#6FBE95", "#15803D"]
 
             fig_cp = px.bar(
                 df_top_prov,
@@ -3351,8 +4085,12 @@ elif modulo_activo == "compras":
                               "<b>Inversión Total:</b> $%{customdata[2]:,.2f}<br>" +
                               "<b>Unidades Adquiridas:</b> %{customdata[1]:,}<extra></extra>"
             )
-            fig_cp.update_layout(yaxis={'categoryorder':'total ascending'})
-            st.plotly_chart(aplicar_estilo_farma(fig_cp), use_container_width=True)
+            fig_cp.update_layout(
+                yaxis={"categoryorder": "total ascending"},
+                xaxis=dict(tickprefix="$" if eje_x_prov == "total_compra_monto" else "", tickformat=",.0f"),
+                margin=dict(l=20, r=24, t=24, b=36),
+            )
+            st.plotly_chart(aplicar_estilo_farma(fig_cp), width="stretch")
         else:
             st.info("Sin datos de proveedores.")
 
@@ -3422,7 +4160,7 @@ elif modulo_activo == "compras":
                               "<b>Unidades Compradas:</b> %{customdata[0]:,}<extra></extra>"
             )
             fig_clab.update_layout(yaxis={'categoryorder':'total ascending'})
-            st.plotly_chart(aplicar_estilo_farma(fig_clab), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_clab), width="stretch")
         else:
             st.info("Sin compras por laboratorio.")
 
@@ -3433,7 +4171,7 @@ elif modulo_activo == "compras":
                 df_c_lab_ordenado,
                 names="nombre_laboratorio",
                 values="total_compra_monto",
-                hole=0.4,
+                hole=0.52,
                 custom_data=["unidades_compradas"]
             )
             fig_clab_pie.update_traces(
@@ -3442,7 +4180,7 @@ elif modulo_activo == "compras":
                               "<b>Participación:</b> %{percent}<br>" +
                               "<b>Unidades Compradas:</b> %{customdata[0]:,}<extra></extra>"
             )
-            st.plotly_chart(aplicar_estilo_farma(fig_clab_pie), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_clab_pie), width="stretch")
         else:
             st.info("Sin datos para distribución de laboratorios.")
 
@@ -3498,7 +4236,7 @@ elif modulo_activo == "compras":
                 ),
                 margin=dict(t=20, b=80)
             )
-            st.plotly_chart(aplicar_estilo_farma(fig_mes_lab), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_mes_lab), width="stretch")
 
         with col_cmes_prv:
             st.markdown("##### Compras Mensuales por Proveedor / Droguería ($) [Top 10 + Otros]")
@@ -3544,14 +4282,13 @@ elif modulo_activo == "compras":
                 ),
                 margin=dict(t=20, b=80)
             )
-            st.plotly_chart(aplicar_estilo_farma(fig_mes_prv), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_mes_prv), width="stretch")
     else:
         st.info("Sin registros de compras para la evolución mensual.")
 
     st.divider()
 
     # Tabla Resumen de Compras por Laboratorio
-    st.markdown("#### Resumen de Compras por Laboratorio")
     if not df_comp.empty:
         df_resumen_comp_lab = df_comp.groupby(["codigo_laboratorio", "nombre_laboratorio"]).agg(
             total_articulos=("id_producto", "nunique"),
@@ -3564,9 +4301,8 @@ elif modulo_activo == "compras":
         df_resumen_comp_lab["costo_promedio"] = round(df_resumen_comp_lab["total_compra_monto"] / df_resumen_comp_lab["unidades_compradas"], 2)
         df_resumen_comp_lab = df_resumen_comp_lab.sort_values("total_compra_monto", ascending=False)
 
-        st.dataframe(
+        MivoDataTable(
             df_resumen_comp_lab,
-            use_container_width=True,
             column_config={
                 "codigo_laboratorio": "Cód. Lab",
                 "nombre_laboratorio": "Laboratorio / Marca",
@@ -3576,17 +4312,18 @@ elif modulo_activo == "compras":
                 "total_compra_monto": st.column_config.NumberColumn("Inversión Total ($)", format="$%.2f"),
                 "participacion": st.column_config.NumberColumn("% Participación", format="%.2f%%")
             }
-        )
+        , key="tbl_06", title="Resumen de Compras por Laboratorio")
     else:
         st.info("Sin registros de compras por laboratorios para este período.")
 
     st.divider()
 
-    # Tabla Resumen de Compras por Tipo de Proveedor, por Segmento, por Proveedor y por Sublínea
-    col_t_res_tprv, col_t_res_seg, col_t_res_prv, col_t_res_subl = st.columns([1, 1, 1.2, 1])
+    # Reorganización de resúmenes de compras en pestañas de ancho completo (Enterprise Data Grid)
+    col_t_res_prv, col_t_res_tprv, col_t_res_seg, col_t_res_subl = st.tabs([
+        "Por proveedor / droguería", "Por tipo de proveedor", "Por segmento", "Por sublínea"
+    ])
 
     with col_t_res_tprv:
-        st.markdown("#### Resumen por Tipo")
         if not df_comp.empty and "tipo_proveedor" in df_comp.columns:
             df_resumen_tprv = df_comp.groupby("tipo_proveedor").agg(
                 total_proveedores=("id_proveedor", "nunique"),
@@ -3598,9 +4335,8 @@ elif modulo_activo == "compras":
             df_resumen_tprv["participacion"] = (df_resumen_tprv["total_compra_monto"] / tot_gen_tprv * 100) if tot_gen_tprv > 0 else 0
             df_resumen_tprv = df_resumen_tprv.sort_values("total_compra_monto", ascending=False)
 
-            st.dataframe(
+            MivoDataTable(
                 df_resumen_tprv,
-                use_container_width=True,
                 column_config={
                     "tipo_proveedor": "Tipo de Proveedor",
                     "total_proveedores": st.column_config.NumberColumn("Cant. Provs", format="%d"),
@@ -3608,12 +4344,11 @@ elif modulo_activo == "compras":
                     "total_compra_monto": st.column_config.NumberColumn("Inversión ($)", format="$%.2f"),
                     "participacion": st.column_config.NumberColumn("% Part.", format="%.2f%%")
                 }
-            )
+            , key="tbl_07", title="Resumen por Tipo")
         else:
             st.info("Sin registros de tipos.")
 
     with col_t_res_seg:
-        st.markdown("#### Resumen por Segmento")
         if not df_comp.empty and "segmento" in df_comp.columns:
             df_resumen_seg = df_comp.groupby("segmento").agg(
                 total_proveedores=("id_proveedor", "nunique"),
@@ -3625,9 +4360,8 @@ elif modulo_activo == "compras":
             df_resumen_seg["participacion"] = (df_resumen_seg["total_compra_monto"] / tot_gen_seg * 100) if tot_gen_seg > 0 else 0
             df_resumen_seg = df_resumen_seg.sort_values("total_compra_monto", ascending=False)
 
-            st.dataframe(
+            MivoDataTable(
                 df_resumen_seg,
-                use_container_width=True,
                 column_config={
                     "segmento": "Segmento",
                     "total_proveedores": st.column_config.NumberColumn("Cant. Provs", format="%d"),
@@ -3635,12 +4369,11 @@ elif modulo_activo == "compras":
                     "total_compra_monto": st.column_config.NumberColumn("Inversión ($)", format="$%.2f"),
                     "participacion": st.column_config.NumberColumn("% Part.", format="%.2f%%")
                 }
-            )
+            , key="tbl_08", title="Resumen por Segmento")
         else:
             st.info("Sin registros de segmentos.")
 
     with col_t_res_prv:
-        st.markdown("#### Resumen de Compras por Proveedor")
         if not df_comp.empty:
             cols_grp_prv = ["codigo_proveedor", "nombre_proveedor"]
             if "tipo_proveedor" in df_comp.columns:
@@ -3671,16 +4404,14 @@ elif modulo_activo == "compras":
             if "segmento" in df_comp.columns:
                 cfg_tbl_prv["segmento"] = "Segmento"
 
-            st.dataframe(
+            MivoDataTable(
                 df_resumen_prv,
-                use_container_width=True,
                 column_config=cfg_tbl_prv
-            )
+            , key="tbl_09", title="Resumen de compras por proveedor")
         else:
             st.info("Sin registros de proveedores.")
 
     with col_t_res_subl:
-        st.markdown("#### Por Sublínea")
         if not df_comp.empty and "descripcion_sublinea" in df_comp.columns:
             df_resumen_subl = df_comp.groupby("descripcion_sublinea").agg(
                 total_articulos=("id_producto", "nunique"),
@@ -3692,9 +4423,8 @@ elif modulo_activo == "compras":
             df_resumen_subl["participacion"] = (df_resumen_subl["total_compra_monto"] / tot_gen_subl * 100) if tot_gen_subl > 0 else 0
             df_resumen_subl = df_resumen_subl.sort_values("total_compra_monto", ascending=False)
 
-            st.dataframe(
+            MivoDataTable(
                 df_resumen_subl,
-                use_container_width=True,
                 column_config={
                     "descripcion_sublinea": "Sublínea",
                     "total_articulos": st.column_config.NumberColumn("Cant. Art.", format="%d"),
@@ -3702,7 +4432,7 @@ elif modulo_activo == "compras":
                     "total_compra_monto": st.column_config.NumberColumn("Inversión ($)", format="$%.2f"),
                     "participacion": st.column_config.NumberColumn("% Part.", format="%.2f%%")
                 }
-            )
+            , key="tbl_10", title="Por Sublínea")
         else:
             st.info("Sin registros de sublíneas.")
 
@@ -3751,17 +4481,14 @@ elif modulo_activo == "compras":
                 hovertemplate="<b>%{y}</b><br><b>Inversión:</b> $%{x:,.2f}<extra></extra>"
             )
             fig_csuc.update_layout(yaxis={'categoryorder':'total ascending'}, height=340)
-            st.plotly_chart(aplicar_estilo_farma(fig_csuc), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_csuc), width="stretch")
 
         with col_t_csuc:
             tot_gral_c = df_suc_c_agg["total_comprado"].sum()
             df_suc_c_agg["participacion"] = (df_suc_c_agg["total_comprado"] / tot_gral_c * 100) if tot_gral_c > 0 else 0
-            st.markdown("##### Distribución de Compras")
             cols_tbl_c = [c for c in ["codigo_sucursal", "nombre_sucursal", "total_comprado", "unidades_compradas", "participacion"] if c in df_suc_c_agg.columns]
-            st.dataframe(
+            MivoDataTable(
                 df_suc_c_agg[cols_tbl_c],
-                use_container_width=True,
-                hide_index=True,
                 column_config={
                     "codigo_sucursal": "Cód.",
                     "nombre_sucursal": "Farmacia",
@@ -3769,7 +4496,7 @@ elif modulo_activo == "compras":
                     "unidades_compradas": st.column_config.NumberColumn("Unidades", format="%d"),
                     "participacion": st.column_config.NumberColumn("% Part.", format="%.1f%%")
                 }
-            )
+            , key="tbl_11", title="Distribución de Compras")
 
     st.divider()
 
@@ -3798,11 +4525,10 @@ elif modulo_activo == "compras":
         if "descripcion_sublinea" in df_comp.columns:
             cfg_det_c["descripcion_sublinea"] = "Sublínea"
 
-        st.dataframe(
+        MivoDataTable(
             df_detalle_comp,
-            use_container_width=True,
             column_config=cfg_det_c
-        )
+        , key="tbl_12", title="Detalle de compras por producto")
 
 # =========================================================================
 # TAB 3: INVENTARIO & VALORIZACIÓN
@@ -3826,19 +4552,19 @@ elif modulo_activo == "inventario":
     col_inv1, col_inv2, col_inv3, col_inv4, col_inv5 = st.columns(5, gap="small")
     with col_inv1:
         st.markdown(render_kpi_card(
-            "Valor Costo Total", f"${tot_valor_inventario:,.2f}", "#0070e0",
-            icono_key="coins", subtexto="Costo de reposición", subtexto_color="#0070e0",
+            "Valor Costo Total", f"${tot_valor_inventario:,.2f}", MV["cyan"],
+            icono_key="coins", subtexto="Costo de reposición", subtexto_color=MV["cyan"],
             valores_spark=_inv_s_cos, tipo_spark="linea", card_id="inv_cos", compacta=True
         ), unsafe_allow_html=True)
     with col_inv2:
         st.markdown(render_kpi_card(
-            "Valor a PVP", f"${tot_valor_pvp:,.2f}", "#0891b2",
-            icono_key="trend", subtexto="Valorización comercial", subtexto_color="#0891b2",
+            "Valor a PVP", f"${tot_valor_pvp:,.2f}", MV["cyan"],
+            icono_key="trend", subtexto="Valorización comercial", subtexto_color=MV["cyan"],
             valores_spark=_inv_s_pvp, tipo_spark="linea", card_id="inv_pvp", compacta=True
         ), unsafe_allow_html=True)
     with col_inv3:
         st.markdown(render_kpi_card(
-            "Margen Potencial", f"{margen_potencial:.1f}%", "#16a34a",
+            "Margen Potencial", f"{margen_potencial:.1f}%", MV["green"],
             icono_key="chart", subtexto=f"+${(tot_valor_pvp - tot_valor_inventario):,.0f} bruto", subtexto_color="#16a34a",
             valores_spark=_inv_s_pvp, tipo_spark="barras", card_id="inv_mrg", compacta=True
         ), unsafe_allow_html=True)
@@ -3880,7 +4606,7 @@ elif modulo_activo == "inventario":
                 x=df_inv_mes_agg["periodo_mes"],
                 y=df_inv_mes_agg["valor_total_costo"],
                 name="Valor Costo ($)",
-                marker_color="#34495e",
+                marker_color=MV["navy"],
                 hovertemplate="<b>Mes:</b> %{x}<br><b>Valor Costo:</b> $%{y:,.2f}<extra></extra>"
             ))
 
@@ -3889,7 +4615,7 @@ elif modulo_activo == "inventario":
                 x=df_inv_mes_agg["periodo_mes"],
                 y=df_inv_mes_agg["valor_total_pvp"],
                 name="Valor PVP ($)",
-                marker_color="#1abc9c",
+                marker_color=MV["cyan"],
                 hovertemplate="<b>Mes:</b> %{x}<br><b>Valor PVP:</b> $%{y:,.2f}<extra></extra>"
             ))
 
@@ -3914,14 +4640,11 @@ elif modulo_activo == "inventario":
                 yaxis2=dict(title="Unidades en Stock", overlaying="y", side="right", showgrid=False),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
             )
-            st.plotly_chart(aplicar_estilo_farma(fig_imes), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_imes), width="stretch")
 
         with col_t_imes:
-            st.markdown("##### Cierres Mensuales de Inventario")
-            st.dataframe(
+            MivoDataTable(
                 df_inv_mes_agg[["periodo_mes", "valor_total_costo", "valor_total_pvp", "margen_potencial_pct", "total_unidades"]],
-                use_container_width=True,
-                hide_index=True,
                 column_config={
                     "periodo_mes": "Mes",
                     "valor_total_costo": st.column_config.NumberColumn("Valor Costo ($)", format="$%.2f"),
@@ -3929,7 +4652,7 @@ elif modulo_activo == "inventario":
                     "margen_potencial_pct": st.column_config.NumberColumn("Margen %", format="%.1f%%"),
                     "total_unidades": st.column_config.NumberColumn("Unidades", format="%d")
                 }
-            )
+            , key="tbl_13", title="Cierres Mensuales de Inventario")
     else:
         st.info("Sin registros históricos de inventario mensual.")
 
@@ -3956,7 +4679,7 @@ elif modulo_activo == "inventario":
                 color_continuous_scale="Blues"
             )
             fig_vlab.update_layout(yaxis={'categoryorder':'total ascending'})
-            st.plotly_chart(aplicar_estilo_farma(fig_vlab), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_vlab), width="stretch")
         else:
             st.info("Sin registros de inventario.")
 
@@ -3972,10 +4695,10 @@ elif modulo_activo == "inventario":
                 df_lin_val,
                 names="descripcion_linea",
                 values="monto_valorizado",
-                hole=0.4,
+                hole=0.52,
                 title="Capital por Línea"
             )
-            st.plotly_chart(aplicar_estilo_farma(fig_vlin), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_vlin), width="stretch")
         else:
             st.info("Sin registros de líneas.")
 
@@ -3991,11 +4714,11 @@ elif modulo_activo == "inventario":
                 df_subl_val,
                 names="descripcion_sublinea",
                 values="monto_valorizado",
-                hole=0.4,
+                hole=0.52,
                 title="Capital por Sublínea",
                 color_discrete_sequence=px.colors.qualitative.Prism
             )
-            st.plotly_chart(aplicar_estilo_farma(fig_vsubl), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_vsubl), width="stretch")
         else:
             st.info("Sin registros de sublíneas.")
 
@@ -4037,7 +4760,7 @@ elif modulo_activo == "inventario":
                 x=df_suc_inv_agg[y_col_i],
                 y=df_suc_inv_agg["valor_costo"],
                 name="Valor Costo ($)",
-                marker_color="#2c3e50",
+                marker_color=MV["navy"],
                 customdata=custom_data_i,
                 hovertemplate="<b>%{x}</b><br><b>Valor Costo:</b> $%{y:,.2f}<br><b>Stock Físico:</b> %{customdata[1]:,} uds<br><b>Artículos:</b> %{customdata[2]}<extra></extra>"
             ))
@@ -4045,7 +4768,7 @@ elif modulo_activo == "inventario":
                 x=df_suc_inv_agg[y_col_i],
                 y=df_suc_inv_agg["valor_pvp"],
                 name="Valor PVP ($)",
-                marker_color="#16a085",
+                marker_color=MV["cyan"],
                 hovertemplate="<b>Valor PVP:</b> $%{y:,.2f}<extra></extra>"
             ))
             fig_isuc.update_layout(
@@ -4057,19 +4780,16 @@ elif modulo_activo == "inventario":
                 height=340,
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
             )
-            st.plotly_chart(aplicar_estilo_farma(fig_isuc), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_isuc), width="stretch")
 
         with col_t_isuc:
             tot_gral_inv = df_suc_inv_agg["valor_costo"].sum()
             df_suc_inv_agg["participacion"] = (df_suc_inv_agg["valor_costo"] / tot_gral_inv * 100) if tot_gral_inv > 0 else 0
             df_suc_inv_agg["margen_pct"] = round((df_suc_inv_agg["valor_pvp"] - df_suc_inv_agg["valor_costo"]) / df_suc_inv_agg["valor_pvp"] * 100, 1)
 
-            st.markdown("##### Distribución de Capital")
             cols_tbl_i = [c for c in ["codigo_sucursal", "nombre_sucursal", "valor_costo", "stock_unidades", "margen_pct", "participacion"] if c in df_suc_inv_agg.columns]
-            st.dataframe(
+            MivoDataTable(
                 df_suc_inv_agg[cols_tbl_i],
-                use_container_width=True,
-                hide_index=True,
                 column_config={
                     "codigo_sucursal": "Cód.",
                     "nombre_sucursal": "Farmacia",
@@ -4078,7 +4798,7 @@ elif modulo_activo == "inventario":
                     "margen_pct": st.column_config.NumberColumn("Margen", format="%.1f%%"),
                     "participacion": st.column_config.NumberColumn("% Part.", format="%.1f%%")
                 }
-            )
+            , key="tbl_14", title="Distribución de Capital")
 
     st.divider()
 
@@ -4113,11 +4833,10 @@ elif modulo_activo == "inventario":
         if "descripcion_sublinea" in df_inv.columns:
             cfg_inv_art["descripcion_sublinea"] = "Sublínea"
 
-        st.dataframe(
+        MivoDataTable(
             df_inv_articulo,
-            use_container_width=True,
             column_config=cfg_inv_art
-        )
+        , key="tbl_15", title="Balance de entradas, salidas y stock")
 
     st.divider()
 
@@ -4232,11 +4951,10 @@ elif modulo_activo == "inventario":
         if "descripcion_sublinea" in df_balance_mostrado.columns:
             cfg_bal["descripcion_sublinea"] = "Sublínea"
 
-        st.dataframe(
+        MivoDataTable(
             df_balance_mostrado[cols_mostrar_bal],
-            use_container_width=True,
             column_config=cfg_bal
-        )
+        , key="tbl_16", title="Maestro de inventario valorizado")
     else:
         st.info("Sin registros para generar el balance de compras y ventas de productos.")
 
@@ -4329,16 +5047,14 @@ elif modulo_activo == "inventario":
                                       "<b>Stock Disponible:</b> %{customdata[1]} uds<extra></extra>"
                     )
                     fig_comp_p.update_layout(yaxis={'categoryorder':'total ascending'})
-                    st.plotly_chart(aplicar_estilo_farma(fig_comp_p), use_container_width=True)
+                    st.plotly_chart(aplicar_estilo_farma(fig_comp_p), width="stretch")
 
                 with col_t_comp:
-                    st.markdown("##### Desglose por Farmacia")
                     tabla_comparativa = df_comp_art[["nombre", "zona", "costo_unitario", "precio_unitario", "stock_actual", "stock_minimo"]].copy()
                     tabla_comparativa["margen_pct"] = round((tabla_comparativa["precio_unitario"] - tabla_comparativa["costo_unitario"]) / tabla_comparativa["precio_unitario"] * 100, 1)
                     
-                    st.dataframe(
+                    MivoDataTable(
                         tabla_comparativa.rename(columns={"nombre": "Sucursal", "zona": "Zona"}),
-                        use_container_width=True,
                         column_config={
                             "costo_unitario": st.column_config.NumberColumn("Costo", format="$%.2f"),
                             "precio_unitario": st.column_config.NumberColumn("PVP", format="$%.2f"),
@@ -4346,16 +5062,14 @@ elif modulo_activo == "inventario":
                             "stock_actual": st.column_config.NumberColumn("Stock", format="%d"),
                             "stock_minimo": st.column_config.NumberColumn("Mín.", format="%d")
                         }
-                    )
+                    , key="tbl_17", title="Desglose por Farmacia")
 
     st.divider()
 
-    st.markdown("#### Reposición Inmediata: Productos Bajo Stock Mínimo")
     if not df_quiebres.empty:
         vista_inv = df_quiebres[["nombre", "codigo_articulo", "codigo_barras", "nombre_producto", "descripcion_linea", "nombre_laboratorio", "stock_actual", "stock_minimo", "costo_unitario", "valor_total_inventario", "faltante"]]
-        st.dataframe(
+        MivoDataTable(
             vista_inv.rename(columns={"nombre": "Sucursal"}),
-            use_container_width=True,
             column_config={
                 "codigo_articulo": "Cód. Artículo",
                 "stock_actual": st.column_config.NumberColumn("Stock Actual", format="%d"),
@@ -4364,7 +5078,7 @@ elif modulo_activo == "inventario":
                 "valor_total_inventario": st.column_config.NumberColumn("Valor Actual ($)", format="$%.2f"),
                 "faltante": st.column_config.NumberColumn("Faltante Sugerido", format="%d")
             }
-        )
+        , key="tbl_18", title="Reposición Inmediata: Productos Bajo Stock Mínimo")
     else:
         st.success("Todo el inventario está por encima del stock mínimo.")
 
@@ -4392,22 +5106,20 @@ elif modulo_activo == "vendedores":
                 labels={"total_vendido": "Total Vendido ($)", "nombre_vendedor": "Asesor"},
                 title="Ranking de Vendedores por Monto",
                 color="total_vendido",
-                color_continuous_scale="Purples"
+                color_continuous_scale=["#BAE6FD", "#0099CD", "#323366"]
             )
             fig_v.update_layout(yaxis={'categoryorder':'total ascending'})
-            st.plotly_chart(aplicar_estilo_farma(fig_v), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_v), width="stretch")
 
         with col_v2:
-            st.markdown("#### Desglose de Productividad")
-            st.dataframe(
+            MivoDataTable(
                 df_v_agg,
-                use_container_width=True,
                 column_config={
                     "total_vendido": st.column_config.NumberColumn("Total Vendido", format="$%.2f"),
                     "cantidad_operaciones": st.column_config.NumberColumn("Operaciones", format="%d"),
                     "ticket_promedio": st.column_config.NumberColumn("Ticket Promedio", format="$%.2f")
                 }
-            )
+            , key="tbl_19", title="Desglose de Productividad")
     else:
         st.info("Sin datos de vendedores en este período.")
 
@@ -4427,7 +5139,7 @@ elif modulo_activo == "finanzas":
     col_t1, col_t2, col_t3, col_t4 = st.columns(4, gap="small")
     with col_t1:
         st.markdown(render_kpi_card(
-            "Disponibilidad Bancos", f"${tot_bancos:,.2f}", "#0070e0",
+            "Disponibilidad Bancos", f"${tot_bancos:,.2f}", MV["cyan"],
             icono_key="bank", subtexto=f"{df_bancos['nombre_banco'].nunique() if not df_bancos.empty else 0} cuentas registradas", subtexto_color="#0070e0",
             valores_spark=_fin_b_bars, tipo_spark="barras", card_id="fin_ban"
         ), unsafe_allow_html=True)
@@ -4455,34 +5167,30 @@ elif modulo_activo == "finanzas":
     col_cajas_v, col_bancos_v = st.columns(2)
 
     with col_cajas_v:
-        st.markdown("#### Cajas de Efectivo por Tipo y Moneda")
         if not df_cajas.empty:
             df_cajas_agg = df_cajas.groupby(["tipo_caja", "moneda"])["saldo_efectivo"].sum().reset_index()
-            st.dataframe(
+            MivoDataTable(
                 df_cajas_agg,
-                use_container_width=True,
                 column_config={
                     "tipo_caja": "Tipo de Caja",
                     "moneda": "Moneda",
                     "saldo_efectivo": st.column_config.NumberColumn("Saldo Físico en Caja", format="%.2f")
                 }
-            )
+            , key="tbl_20", title="Cajas de Efectivo por Tipo y Moneda")
         else:
             st.info("Sin registros de cajas de efectivo.")
 
     with col_bancos_v:
-        st.markdown("#### Cuentas Bancarias")
         if not df_bancos.empty:
             df_b_agg = df_bancos.groupby(["nombre_banco", "numero_cuenta_oculto"])["saldo_disponible"].sum().reset_index()
-            st.dataframe(
+            MivoDataTable(
                 df_b_agg,
-                use_container_width=True,
                 column_config={
                     "nombre_banco": "Banco",
                     "numero_cuenta_oculto": "Cuenta (Últimos 4)",
                     "saldo_disponible": st.column_config.NumberColumn("Saldo Disponible ($)", format="$%.2f")
                 }
-            )
+            , key="tbl_21", title="Cuentas Bancarias")
         else:
             st.info("Sin cuentas bancarias registradas.")
 
@@ -4512,59 +5220,52 @@ elif modulo_activo == "finanzas":
                 df_p_agg, 
                 names="forma_pago", 
                 values="total_ingresado", 
-                hole=0.45, 
+                hole=0.52, 
                 title="Distribución de Métodos de Pago",
-                color_discrete_sequence=px.colors.qualitative.Safe
+                color_discrete_sequence=MV_COLORWAY
             )
             fig_p.update_traces(
                 hovertemplate="<b>Canal:</b> %{label}<br><b>Ingreso Total:</b> $%{value:,.2f}<br><b>Participación:</b> %{percent}<extra></extra>"
             )
-            st.plotly_chart(aplicar_estilo_farma(fig_p), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_p), width="stretch")
 
         with col_t_pago:
-            st.markdown("##### Resumen Detallado por Canal de Cobro")
-            st.dataframe(
+            MivoDataTable(
                 df_p_agg,
-                use_container_width=True,
-                hide_index=True,
                 column_config={
                     "forma_pago": "Canal de Cobro",
                     "total_ingresado": st.column_config.NumberColumn("Monto Ingresado ($)", format="$%.2f"),
                     "participacion": st.column_config.NumberColumn("% Participación", format="%.2f%%")
                 }
-            )
+            , key="tbl_22", title="Resumen Detallado por Canal de Cobro")
 
         # Si hay datos de varias sucursales o desglose de fecha, mostrar tabla desglosada
         if "codigo_sucursal" in df_p_data.columns and df_p_data["id_sucursal"].nunique() > 1:
             with st.expander("Desglose de Canales de Cobro por Sucursal", expanded=False):
                 df_p_suc = df_p_data.groupby(["codigo_sucursal", "nombre_sucursal", "forma_pago"])["total_ingresado"].sum().reset_index()
                 df_p_suc = df_p_suc.sort_values(["nombre_sucursal", "total_ingresado"], ascending=[True, False])
-                st.dataframe(
+                MivoDataTable(
                     df_p_suc,
-                    use_container_width=True,
-                    hide_index=True,
                     column_config={
                         "codigo_sucursal": "Cód. Sucursal",
                         "nombre_sucursal": "Sucursal / Farmacia",
                         "forma_pago": "Canal de Cobro",
                         "total_ingresado": st.column_config.NumberColumn("Monto Total ($)", format="$%.2f")
                     }
-                )
+                , key="tbl_23", title="Desglose de canales de cobro por sucursal")
     else:
         st.info("Sin registros de formas de pago.")
 
     st.divider()
 
-    col_cxc, col_cxp = st.columns(2)
+    col_cxc, col_cxp = st.tabs(["Cuentas por cobrar (CxC)", "Cuentas por pagar (CxP)"])
     with col_cxc:
-        st.markdown("#### Cuentas por Cobrar por Cliente (CxC)")
         if not df_cxc.empty:
             df_cxc_agg = df_cxc.groupby(["codigo_cliente", "nombre_cliente", "identificacion", "tipo_cliente"])["saldo_pendiente"].sum().reset_index()
             tot_cxc_monto = df_cxc_agg['saldo_pendiente'].sum()
             st.metric("Cartera Total por Cobrar", f"${tot_cxc_monto:,.2f}")
-            st.dataframe(
+            MivoDataTable(
                 df_cxc_agg.sort_values("saldo_pendiente", ascending=False),
-                use_container_width=True,
                 column_config={
                     "codigo_cliente": "Cód. Cliente",
                     "nombre_cliente": "Cliente / Razón Social",
@@ -4572,25 +5273,23 @@ elif modulo_activo == "finanzas":
                     "tipo_cliente": "Tipo",
                     "saldo_pendiente": st.column_config.NumberColumn("Saldo Pendiente", format="$%.2f")
                 }
-            )
+            , key="tbl_24", title="Cuentas por Cobrar por Cliente (CxC)")
         else:
             st.info("Sin cuentas por cobrar pendientes.")
 
     with col_cxp:
-        st.markdown("#### Cuentas por Pagar (CxP Proveedores)")
         if not df_cxp.empty:
             df_cxp_agg = df_cxp.groupby(["codigo_proveedor", "nombre_proveedor", "rif_proveedor"])["saldo_por_pagar"].sum().reset_index()
             st.metric("Deuda Total a Proveedores", f"${df_cxp_agg['saldo_por_pagar'].sum():,.2f}")
-            st.dataframe(
+            MivoDataTable(
                 df_cxp_agg.sort_values("saldo_por_pagar", ascending=False),
-                use_container_width=True,
                 column_config={
                     "codigo_proveedor": "Cód. Prov.",
                     "nombre_proveedor": "Proveedor / Droguería",
                     "rif_proveedor": "RIF",
                     "saldo_por_pagar": st.column_config.NumberColumn("Saldo por Pagar", format="$%.2f")
                 }
-            )
+            , key="tbl_25", title="Cuentas por Pagar (CxP Proveedores)")
         else:
             st.info("Sin deudas pendientes registradas.")
 
@@ -4753,13 +5452,13 @@ elif modulo_activo == "sugerencias":
         ), unsafe_allow_html=True)
     with kpi2:
         st.markdown(render_kpi_card(
-            "Capital Sobrestock", f"${cap_sobrestock:,.2f}", "#d97706",
+            "Capital Sobrestock", f"${cap_sobrestock:,.2f}", MV["amber"],
             icono_key="box", subtexto=f"{len(df_sobrestock):,} productos (>60d)", subtexto_color="#d97706",
             valores_spark=None, tipo_spark="barras", card_id="sug_sob"
         ), unsafe_allow_html=True)
     with kpi3:
         st.markdown(render_kpi_card(
-            "Capital Inmovilizado", f"${cap_hueso_tot:,.2f}", "#7e22ce",
+            "Capital Inmovilizado", f"${cap_hueso_tot:,.2f}", MV["purple"],
             icono_key="coins", subtexto=f"{len(df_hueso):,} productos sin venta", subtexto_color="#7e22ce",
             valores_spark=None, tipo_spark="barras", card_id="sug_hue"
         ), unsafe_allow_html=True)
@@ -4783,12 +5482,11 @@ elif modulo_activo == "sugerencias":
         st.error(f"**Reposición Prioritaria (Quiebres y Cobertura Crítica: {len(df_quiebres_inminentes)} ítems)**")
         st.caption("Artículos de alta demanda cuya existencia actual cubre menos de 7 días o ya están en quiebre.")
         if not df_quiebres_inminentes.empty:
-            st.dataframe(
+            MivoDataTable(
                 df_quiebres_inminentes[[
                     "codigo_articulo", "nombre_producto", "nombre_laboratorio", 
                     "stock_actual", "venta_diaria_promedio", "dias_cobertura", "sugerido_compra_30d", "inversion_sugerida"
                 ]],
-                use_container_width=True,
                 column_config={
                     "codigo_articulo": "Código",
                     "nombre_producto": "Producto",
@@ -4799,7 +5497,7 @@ elif modulo_activo == "sugerencias":
                     "sugerido_compra_30d": st.column_config.NumberColumn("Pedir (30d)", format="%d uds"),
                     "inversion_sugerida": st.column_config.NumberColumn("Inversión Est. ($)", format="$%.2f")
                 }
-            )
+            , key="tbl_26", title="Quiebres inminentes de stock")
             inv_total_reorden = df_quiebres_inminentes["inversion_sugerida"].sum()
             st.info(f"**Recomendación:** Se sugiere emitir órdenes de compra por un estimado de **${inv_total_reorden:,.2f}** para blindar la operación comercial de los próximos 30 días.")
         else:
@@ -4809,12 +5507,11 @@ elif modulo_activo == "sugerencias":
         st.warning(f"**Inventario Inmovilizado / Lenta Rotación ({len(df_hueso)} ítems)**")
         st.caption("Productos con existencias físicas y capital retenido que no registraron ventas en los últimos días.")
         if not df_hueso.empty:
-            st.dataframe(
+            MivoDataTable(
                 df_hueso[[
                     "codigo_articulo", "nombre_producto", "nombre_laboratorio", 
                     "stock_actual", "costo_unitario", "valor_total_inventario"
                 ]],
-                use_container_width=True,
                 column_config={
                     "codigo_articulo": "Código",
                     "nombre_producto": "Producto",
@@ -4823,7 +5520,7 @@ elif modulo_activo == "sugerencias":
                     "costo_unitario": st.column_config.NumberColumn("Costo Prom.", format="$%.2f"),
                     "valor_total_inventario": st.column_config.NumberColumn("Capital Atrapado ($)", format="$%.2f")
                 }
-            )
+            , key="tbl_27", title="Inventario inmovilizado (capital atrapado)")
             cap_hueso = df_hueso["valor_total_inventario"].sum()
             st.warning(f"**Recomendación:** Existen **${cap_hueso:,.2f}** inmovilizados. Se aconseja implementar combos comerciales, promociones o evaluar devolución con proveedores.")
         else:
@@ -4839,18 +5536,15 @@ elif modulo_activo == "sugerencias":
     col_cmp_opt1, col_cmp_opt2 = st.columns([3, 2])
 
     with col_cmp_opt1:
-        st.markdown("#### Comparativa de Precios entre Proveedores")
         st.caption("Productos adquiridos a diferentes proveedores donde existe margen de ahorro por arbitraje de compra.")
         if not df_oportunidad_compras.empty:
-            st.dataframe(
+            MivoDataTable(
                 df_oportunidad_compras[[
                     "codigo_articulo", "nombre_producto", 
                     "mejor_proveedor", "costo_min", 
                     "proveedor_costoso", "costo_max", 
                     "ahorro_potencial_pct", "ahorro_potencial_monto"
                 ]],
-                use_container_width=True,
-                hide_index=True,
                 column_config={
                     "codigo_articulo": "Cód.",
                     "nombre_producto": "Descripción del Producto",
@@ -4861,7 +5555,7 @@ elif modulo_activo == "sugerencias":
                     "ahorro_potencial_pct": st.column_config.NumberColumn("Ahorro %", format="%.1f%%"),
                     "ahorro_potencial_monto": st.column_config.NumberColumn("Ahorro Estimado ($)", format="$%.2f")
                 }
-            )
+            , key="tbl_28", title="Comparativa de Precios entre Proveedores")
             ahorro_total_estimado = df_oportunidad_compras["ahorro_potencial_monto"].sum()
             st.info(f"**Recomendación:** Centralizar pedidos en el proveedor con mejor tarifa podría generar un ahorro acumulado de **${ahorro_total_estimado:,.2f}** en reposiciones futuras.")
         else:
@@ -4886,7 +5580,7 @@ elif modulo_activo == "sugerencias":
                 color_continuous_scale="Teal"
             )
             fig_bar_cmp.update_layout(yaxis={'categoryorder':'total ascending'}, height=300)
-            st.plotly_chart(aplicar_estilo_farma(fig_bar_cmp), use_container_width=True)
+            st.plotly_chart(aplicar_estilo_farma(fig_bar_cmp), width="stretch")
 
     st.divider()
 
@@ -4941,13 +5635,11 @@ elif modulo_activo == "sugerencias":
             st.info(f"**Recomendación:** Blindar con stock de seguridad y acuerdos exclusivos estos **{len(top_80)} productos**, ya que concentran el 80% de la facturación.")
 
             # Tabla Interactiva de Artículos Tracción (Pareto 80/20)
-            st.dataframe(
+            MivoDataTable(
                 top_80[[
                     "codigo_articulo", "nombre_producto", "nombre_laboratorio", 
                     "unidades", "total_venta", "pct_individual", "pct_acumulado"
                 ]],
-                use_container_width=True,
-                hide_index=True,
                 column_config={
                     "codigo_articulo": "Código",
                     "nombre_producto": "Producto Estrella (Tracción)",
@@ -4957,40 +5649,93 @@ elif modulo_activo == "sugerencias":
                     "pct_individual": st.column_config.NumberColumn("% Venta", format="%.2f%%"),
                     "pct_acumulado": st.column_config.NumberColumn("% Acumulado", format="%.1f%%")
                 }
-            )
+            , key="tbl_29", title="Productos estrella Pareto 80/20 (Clase A)")
         else:
             st.info("Sin registros de venta para calcular Pareto.")
 
 
 # =========================================================================
-# MÓDULO: CONFIGURACIÓN (Fuente de datos y estado de la conexión)
+# MÓDULO: CONFIGURACIÓN TECNOLÓGICA (Fuente de datos y parámetros seguros)
 # =========================================================================
 elif modulo_activo == "configuracion":
     st.info(
-        "Esta sección no tiene control de acceso: la aplicación no cuenta con autenticación de usuarios. "
-        "Restringirla al perfil tecnológico requiere incorporar un mecanismo de inicio de sesión (pendiente de autorización).",
-        icon=":material/lock_open:"
+        "La aplicación no dispone aún de autenticación de usuarios ni control de roles. "
+        "Esta sección concentra las opciones técnicas fuera del panel de navegación y no expone credenciales. "
+        "Para restringir su acceso únicamente al perfil tecnológico/administrador, se requiere autorizar un mecanismo de inicio de sesión.",
+        title="Control de acceso pendiente",
+        icon=":material/lock_open:",
     )
 
     def _cambiar_fuente():
-        st.session_state["modo_datos"] = st.session_state["_widget_fuente_datos"]
+        val = st.session_state.get("_widget_fuente_datos")
+        if val in OPCIONES_FUENTE:
+            st.session_state["modo_datos"] = val
+        else:
+            st.session_state["_widget_fuente_datos"] = st.session_state["modo_datos"]
 
-    st.markdown("#### Fuente de datos")
-    st.radio(
-        "Origen de la información:",
-        OPCIONES_FUENTE,
-        index=OPCIONES_FUENTE.index(modo_datos_solicitado),
-        key="_widget_fuente_datos",
-        on_change=_cambiar_fuente,
-        horizontal=True,
-    )
+    c_cfg1, c_cfg2 = st.columns([1.1, 1], gap="medium")
+    with c_cfg1:
+        with st.container(border=True):
+            st.markdown("#### Fuente de datos")
+            st.caption("Seleccione el origen de la información que alimenta todos los módulos de MIVO Vision.")
+            st.segmented_control(
+                "Origen de datos",
+                options=OPCIONES_FUENTE,
+                default=modo_datos_solicitado,
+                key="_widget_fuente_datos",
+                on_change=_cambiar_fuente,
+                label_visibility="collapsed",
+                width="stretch",
+            )
+            st.write("")
+            if modo_datos_solicitado == "Conexión MySQL en Vivo":
+                st.caption("Consulta en tiempo real la base de datos configurada en `.streamlit/secrets.toml`.")
+            else:
+                st.caption("Utiliza el generador interno de datos de prueba para demostración o verificación sin conexión.")
 
-    st.markdown("#### Estado de la conexión")
-    if modo_datos_solicitado == "Conexión MySQL en Vivo" and error_conexion_mysql is None:
-        st.success("Conectado a MySQL en vivo. Los parámetros se leen de `.streamlit/secrets.toml` y no se muestran en pantalla.", icon=":material/database:")
-    elif modo_datos_solicitado == "Conexión MySQL en Vivo":
-        st.error("No fue posible conectar con MySQL. Se están mostrando datos de prueba.", icon=":material/database_off:")
-        with st.expander("Detalle técnico del error"):
-            st.code(error_conexion_mysql)
-    else:
-        st.warning("Modo simulación activo: los indicadores se calculan con datos de prueba.", icon=":material/science:")
+            st.write("")
+            c_act1, c_act2 = st.columns(2, gap="small")
+            with c_act1:
+                if st.button("Limpiar caché de datos", key="cfg_clear_cache", icon=":material/refresh:", width="stretch"):
+                    st.cache_data.clear()
+                    st.toast("Caché de datos limpiada.", icon=":material/check_circle:")
+                    st.rerun()
+            with c_act2:
+                if st.button("Reiniciar pool MySQL", key="cfg_reset_pool", icon=":material/database:", width="stretch"):
+                    try:
+                        eng = get_db_engine()
+                        if eng is not None:
+                            eng.dispose()
+                    except Exception:
+                        pass
+                    st.cache_resource.clear()
+                    st.toast("Pool de conexiones reiniciado.", icon=":material/check_circle:")
+                    st.rerun()
+
+    with c_cfg2:
+        with st.container(border=True):
+            st.markdown("#### Estado y parámetros de conexión")
+            if modo_datos_solicitado == "Conexión MySQL en Vivo" and error_conexion_mysql is None:
+                st.success("Conectado a MySQL en vivo.", icon=":material/check_circle:")
+            elif modo_datos_solicitado == "Conexión MySQL en Vivo":
+                st.error("Sin conexión con MySQL. Se muestran datos de prueba como respaldo.", icon=":material/database_off:")
+                with st.expander("Detalle técnico del error"):
+                    st.code(error_conexion_mysql)
+            else:
+                st.warning("Modo simulación activo.", icon=":material/science:")
+
+            _sec_ok = False
+            try:
+                _sec_ok = ("mysql" in st.secrets)
+            except Exception:
+                _sec_ok = False
+
+            st.markdown(
+                f'<div class="mv-cfg-kv"><span class="mv-cfg-k">Credenciales (.streamlit/secrets.toml)</span>'
+                f'<span class="mv-cfg-v">{"Configurado (oculto)" if _sec_ok else "No detectado"}</span></div>'
+                f'<div class="mv-cfg-kv"><span class="mv-cfg-k">Verificación previa (pool_pre_ping)</span><span class="mv-cfg-v">Activo</span></div>'
+                f'<div class="mv-cfg-kv"><span class="mv-cfg-k">Reciclaje de conexiones (pool_recycle)</span><span class="mv-cfg-v">240 s</span></div>'
+                f'<div class="mv-cfg-kv"><span class="mv-cfg-k">Tamaño de pool / overflow</span><span class="mv-cfg-v">5 / 5</span></div>'
+                f'<div class="mv-cfg-kv"><span class="mv-cfg-k">Timeouts (conexión / lectura)</span><span class="mv-cfg-v">15 s / 120 s</span></div>',
+                unsafe_allow_html=True,
+            )
