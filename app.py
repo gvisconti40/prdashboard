@@ -308,7 +308,7 @@ def MivoDataTable(
         df_view = df_src
         if show_search or show_expand or (show_export and n_total >= 5):
             if show_search:
-                c_q, c_exp, c_csv = st.columns([5.2, 0.75, 0.75], vertical_alignment="center", gap="small", wrap=False)
+                c_q, c_exp, c_csv = st.columns([3.6, 0.9, 0.9], vertical_alignment="center", gap="small", wrap=False)
                 with c_q:
                     q_txt = st.text_input(
                         "Buscar registros",
@@ -325,7 +325,7 @@ def MivoDataTable(
                         ).any(axis=1)
                         df_view = df_view[mask]
             else:
-                c_sp, c_exp, c_csv = st.columns([5.2, 0.75, 0.75], vertical_alignment="center", gap="small", wrap=False)
+                c_sp, c_exp, c_csv = st.columns([3.6, 0.9, 0.9], vertical_alignment="center", gap="small", wrap=False)
                 with c_sp:
                     if not title:
                         st.markdown(f'<span class="mv-dt-count-inline">{n_total:,} registros</span>', unsafe_allow_html=True)
@@ -822,6 +822,8 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
     border-radius: 10px !important;
     font-weight: 600 !important;
     min-height: 36px !important;
+    min-width: 110px !important;
+    white-space: nowrap !important;
     box-shadow: none !important;
 }
 .st-key-mv_btn_refresh button:hover { border-color: var(--mv-cyan) !important; background: #f0f9fd !important; }
@@ -866,6 +868,146 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
 .st-key-mv_btn_go_ia button:hover { filter: brightness(1.08); }
 .st-key-mv_btn_go_ia button p { color: #ffffff !important; font-size: 13px !important; }
 
+/* =====================================================================
+   3b. MIVO VISION IA (Identidad púrpura #772383 + 4 categorías)
+   ===================================================================== */
+.mv-ia-hero {
+    background: var(--mv-navy);
+    border-radius: var(--mv-radius);
+    padding: 20px 24px;
+    margin: 10px 0 8px 0;
+    color: #ffffff;
+    box-shadow: var(--mv-shadow);
+}
+.mv-ia-hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+.mv-ia-hero-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+.mv-ia-hero-badge {
+    width: 48px; height: 48px; min-width: 48px;
+    border-radius: 12px;
+    background: var(--mv-purple);
+    display: flex; align-items: center; justify-content: center;
+}
+.mv-ia-hero-title { font-size: 24px; font-weight: 700; color: #ffffff; line-height: 1.18; letter-spacing: -0.01em; }
+.mv-ia-hero-sub { font-size: 13.5px; color: rgba(255, 255, 255, 0.78); margin-top: 2px; }
+.mv-ia-hero-foot {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.80);
+}
+.mv-ia-period-pill {
+    background: rgba(119, 35, 131, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.mv-ia-cat-card {
+    background: var(--mv-white);
+    border: 1px solid var(--mv-border);
+    border-radius: var(--mv-radius);
+    padding: 18px 20px;
+    box-shadow: var(--mv-shadow);
+    min-height: 136px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+.mv-ia-cat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.mv-ia-cat-ico {
+    width: 40px; height: 40px; min-width: 40px;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+}
+.mv-ia-cat-metric {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.mv-ia-cat-title { font-size: 16px; font-weight: 700; color: var(--mv-navy); line-height: 1.25; }
+.mv-ia-cat-desc { font-size: 13px; color: var(--mv-text-2); line-height: 1.4; }
+.mv-ia-insight {
+    background: var(--mv-white);
+    border: 1px solid var(--mv-border);
+    border-left: 4px solid var(--mv-purple);
+    border-radius: var(--mv-radius);
+    padding: 16px 18px;
+    box-shadow: var(--mv-shadow);
+    margin-bottom: 12px;
+}
+.mv-ia-insight-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+.mv-ia-insight-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.mv-ia-insight-ico {
+    width: 34px; height: 34px; min-width: 34px;
+    border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+}
+.mv-ia-insight-title { font-size: 15px; font-weight: 700; color: var(--mv-text); line-height: 1.25; }
+.mv-ia-insight-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.mv-ia-tag {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.mv-ia-tag-mod { background: #f1f5f9; color: var(--mv-navy); border: 1px solid var(--mv-border); }
+.mv-ia-tag-date { background: #f8fafc; color: var(--mv-text-2); border: 1px solid var(--mv-border); }
+.mv-ia-insight-body { font-size: 13.5px; color: var(--mv-text); line-height: 1.5; }
+.mv-ia-insight-body b { color: var(--mv-navy); }
+.st-key-mv_ia_section .stTabs [data-baseweb="tab"] {
+    padding: 7px 14px !important;
+    border-radius: 8px !important;
+}
+.st-key-mv_ia_section .stTabs [aria-selected="true"] {
+    background: var(--mv-purple) !important;
+    color: #ffffff !important;
+    border-radius: 8px !important;
+}
+
 /* Título de módulo */
 .mv-module-head { display: flex; align-items: center; gap: 12px; margin: 14px 0 6px 0; }
 .mv-module-icon {
@@ -882,12 +1024,12 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
     background: var(--mv-white);
     border-radius: var(--mv-radius);
     border: 1px solid var(--mv-border);
-    padding: 16px 16px 0 16px;
+    padding: 16px 16px 4px 16px;
     box-shadow: var(--mv-shadow);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    min-height: 146px;
+    min-height: 150px;
     overflow: hidden;
     transition: box-shadow 0.2s ease;
     margin-bottom: 6px;
@@ -907,7 +1049,7 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
 .kpi-modern-chart { margin: 8px -16px 0 -16px; line-height: 0; }
 .kpi-spark-full { width: 100%; height: 40px; display: block; }
 
-.kpi-modern-compact { padding: 12px 12px 0 12px; min-height: 118px; }
+.kpi-modern-compact { padding: 12px 12px 4px 12px; min-height: 122px; }
 .kpi-modern-compact .kpi-modern-top { gap: 9px; }
 .kpi-modern-compact .kpi-modern-circle { width: 36px; height: 36px; min-width: 36px; border-radius: 10px; }
 .kpi-modern-compact .kpi-modern-circle svg { width: 19px; height: 19px; }
@@ -1001,6 +1143,10 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
 }
 [class*="st-key-mv_grid_"] [data-testid="stHorizontalBlock"] {
     padding: 4px 12px 0 12px;
+}
+[class*="st-key-mv_grid_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+[class*="st-key-mv_grid_"] [data-testid="stHorizontalBlock"] > [data-testid="column"] {
+    min-width: 0 !important;
 }
 [class*="st-key-mv_grid_"] [data-testid="stDataFrame"] {
     border: none !important;
@@ -1120,17 +1266,38 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
 [data-testid="stHorizontalBlock"]:has(.kpi-modern-card) { flex-wrap: wrap !important; row-gap: 12px !important; }
 [data-testid="stHorizontalBlock"]:has(.kpi-modern-card) > [data-testid="stColumn"],
 [data-testid="stHorizontalBlock"]:has(.kpi-modern-card) > [data-testid="column"] {
-    flex: 1 1 220px !important; min-width: 220px !important;
+    flex: 1 1 215px !important; min-width: 215px !important;
 }
 [data-testid="stHorizontalBlock"]:has(.kpi-modern-compact) > [data-testid="stColumn"],
 [data-testid="stHorizontalBlock"]:has(.kpi-modern-compact) > [data-testid="column"] {
     flex: 1 1 165px !important; min-width: 165px !important;
 }
 
-@media (max-width: 1024px) {
+/* Laptops medianas y tablets (481–1200 px): cuadrícula 2x2 simétrica y sin recortes de botones/fechas */
+@media (min-width: 481px) and (max-width: 1200px) {
     .stMainBlockContainer, [data-testid="stMainBlockContainer"] {
         padding-left: 1.2rem !important; padding-right: 1.2rem !important;
     }
+    .st-key-mv_topbar [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; row-gap: 8px !important; }
+    .st-key-mv_filterbar [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; row-gap: 10px !important; }
+    .st-key-mv_filterbar [data-testid="stColumn"], .st-key-mv_filterbar [data-testid="column"] {
+        flex: 1 1 calc(50% - 8px) !important; min-width: calc(50% - 8px) !important;
+    }
+    [data-testid="stHorizontalBlock"]:has(.kpi-modern-card):not(:has(.kpi-modern-compact)) > [data-testid="stColumn"],
+    [data-testid="stHorizontalBlock"]:has(.kpi-modern-card):not(:has(.kpi-modern-compact)) > [data-testid="column"] {
+        flex: 1 1 calc(50% - 10px) !important; min-width: calc(50% - 10px) !important;
+    }
+}
+@media (min-width: 769px) and (max-width: 1120px) {
+    .st-key-mv_topbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2),
+    .st-key-mv_topbar [data-testid="stHorizontalBlock"] > [data-testid="column"]:nth-child(2) {
+        flex: 1 1 55% !important; min-width: 240px !important;
+    }
+    .st-key-mv_topbar [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3),
+    .st-key-mv_topbar [data-testid="stHorizontalBlock"] > [data-testid="column"]:nth-child(3) {
+        flex: 1 1 55% !important; min-width: 220px !important;
+    }
+    .mv-top-meta { justify-content: flex-start; }
 }
 @media (max-width: 991px) {
     .st-key-mv_topbar [data-testid="stColumn"]:has(.st-key-mv_btn_toggle_sb),
@@ -1138,7 +1305,7 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
 }
 @media (max-width: 768px) {
     .stMainBlockContainer, [data-testid="stMainBlockContainer"] {
-        padding-top: 3.4rem !important; padding-left: 0.8rem !important; padding-right: 0.8rem !important;
+        padding-top: 3.4rem !important; padding-left: 0.75rem !important; padding-right: 0.75rem !important;
     }
     [data-testid="stSidebar"][aria-expanded="true"] {
         width: min(280px, 86vw) !important; min-width: min(280px, 86vw) !important; max-width: min(280px, 86vw) !important;
@@ -1157,17 +1324,26 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
     }
     .mv-top-meta { justify-content: flex-start; margin-bottom: 4px; }
     .mv-module-title { font-size: 21px; }
+    .mv-ia-hero { padding: 16px 16px; }
+    .mv-ia-hero-title { font-size: 20px; }
+    .mv-dt-header { flex-wrap: wrap; padding: 10px 12px; }
     [data-testid="stHorizontalBlock"]:has(.kpi-modern-card) > [data-testid="stColumn"],
     [data-testid="stHorizontalBlock"]:has(.kpi-modern-card) > [data-testid="column"] {
         flex: 1 1 calc(50% - 8px) !important; min-width: calc(50% - 8px) !important;
     }
 }
-@media (max-width: 420px) {
-    [data-testid="stHorizontalBlock"]:has(.kpi-modern-card) > [data-testid="stColumn"],
-    [data-testid="stHorizontalBlock"]:has(.kpi-modern-card) > [data-testid="column"] {
-        flex: 1 1 100% !important; min-width: 100% !important;
+@media (max-width: 480px) {
+    .stMainBlockContainer, [data-testid="stMainBlockContainer"] {
+        padding-left: 0.6rem !important; padding-right: 0.6rem !important;
     }
-    .mv-top-company { font-size: 14px; }
+    [data-testid="stHorizontalBlock"]:has(.kpi-modern-card) > [data-testid="stColumn"],
+    [data-testid="stHorizontalBlock"]:has(.kpi-modern-card) > [data-testid="column"],
+    [data-testid="stHorizontalBlock"]:has(.kpi-modern-compact) > [data-testid="stColumn"],
+    [data-testid="stHorizontalBlock"]:has(.kpi-modern-compact) > [data-testid="column"] {
+        flex: 1 1 100% !important; min-width: 100% !important; max-width: 100% !important;
+    }
+    .mv-top-company { font-size: 13.5px; }
+    .mv-dt-totals { padding: 8px 12px; gap: 8px; }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -1718,6 +1894,10 @@ _LUCIDE_PATHS = {
     "building_2": '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
     "database": '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
     "calendar": '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    "activity": '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+    "trending_up": '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+    "shield_alert": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    "lightbulb": '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
 }
 
 def icono_lucide(nombre, color="currentColor", size=20, stroke=1.9):
@@ -2877,14 +3057,32 @@ with slot_encabezado:
                 st.rerun()
 
     _info_mod = MODULOS_INFO[modulo_activo]
-    _color_mod = MV["purple"] if modulo_activo == "sugerencias" else (MV["text2"] if modulo_activo == "configuracion" else MV["cyan"])
-    _fondo_mod = "#f3e8f5" if modulo_activo == "sugerencias" else ("#eef2f7" if modulo_activo == "configuracion" else "#e6f5fb")
-    st.markdown(
-        f'<div class="mv-module-head"><div class="mv-module-icon" style="background:{_fondo_mod};">'
-        f'{icono_lucide(_info_mod[3], _color_mod, 22)}</div>'
-        f'<div><div class="mv-module-title">{_info_mod[4]}</div><div class="mv-module-desc">{_info_mod[5]}</div></div></div>',
-        unsafe_allow_html=True
-    )
+    if modulo_activo == "sugerencias":
+        _dias_hdr = max((f_fin - f_ini).days, 1)
+        st.markdown(
+            f'<div class="mv-ia-hero">'
+            f'<div class="mv-ia-hero-top">'
+            f'<div class="mv-ia-hero-brand">'
+            f'<div class="mv-ia-hero-badge">{icono_lucide("sparkles", "#FFFFFF", 24)}</div>'
+            f'<div><div class="mv-ia-hero-title">MIVO Vision IA</div>'
+            f'<div class="mv-ia-hero-sub">De los datos a las decisiones</div></div>'
+            f'</div>'
+            f'<span class="mv-ia-period-pill">Análisis: {f_ini:%d/%m/%Y} – {f_fin:%d/%m/%Y} ({_dias_hdr} d)</span>'
+            f'</div>'
+            f'<div class="mv-ia-hero-foot"><span>Centro de inteligencia empresarial</span>'
+            f'<span>Basado exclusivamente en los datos del período filtrado</span></div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        _color_mod = MV["text2"] if modulo_activo == "configuracion" else MV["cyan"]
+        _fondo_mod = "#eef2f7" if modulo_activo == "configuracion" else "#e6f5fb"
+        st.markdown(
+            f'<div class="mv-module-head"><div class="mv-module-icon" style="background:{_fondo_mod};">'
+            f'{icono_lucide(_info_mod[3], _color_mod, 22)}</div>'
+            f'<div><div class="mv-module-title">{_info_mod[4]}</div><div class="mv-module-desc">{_info_mod[5]}</div></div></div>',
+            unsafe_allow_html=True
+        )
 
 # --- Cálculos Globales para las 4 Tarjetas Ejecutivas ---
 def _calc_tendencia_pct(serie_vals):
@@ -2974,7 +3172,7 @@ if modulo_activo == "resumen":
         ), unsafe_allow_html=True)
 
     st.write("")
-    _c_ia_txt, _c_ia_btn = st.columns([4.5, 1.3], vertical_alignment="center", gap="small")
+    _c_ia_txt, _c_ia_btn = st.columns([3.6, 1.6], vertical_alignment="center", gap="small")
     with _c_ia_txt:
         st.markdown(
             f'<div class="mv-ia-banner">'
@@ -5294,21 +5492,17 @@ elif modulo_activo == "finanzas":
             st.info("Sin deudas pendientes registradas.")
 
 # =========================================================================
-# TAB 6: DIAGNÓSTICO EN LÍNEA & SUGERENCIAS INTELIGENTES
+# MÓDULO: MIVO VISION IA — CENTRO DE INTELIGENCIA EMPRESARIAL
 # =========================================================================
 elif modulo_activo == "sugerencias":
-    st.subheader("Centro de Diagnóstico Operativo y Sugerencias en Línea")
-    st.caption("Análisis algorítmico automatizado sobre el comportamiento de ventas, compras y niveles de inventario en el período filtrado.")
-
     dias_periodo = max((f_fin - f_ini).days, 1)
+    _periodo_lbl = f"{f_ini:%d/%m/%Y} – {f_fin:%d/%m/%Y}"
 
     # -------------------------------------------------------------
-    # 1. MOTOR DE ANÁLISIS DE INVENTARIO
+    # 1. MOTOR DE ANÁLISIS DE INVENTARIO (fórmulas intactas)
     # -------------------------------------------------------------
-    # Calcular velocidad de ventas diarias por producto en el período
     df_analisis_inv = pd.DataFrame()
     if not df_inv.empty:
-        # Stock actual por artículo
         cols_inv_prod = ["codigo_articulo", "codigo_barras", "nombre_producto", "descripcion_linea", "nombre_laboratorio"]
         if "descripcion_sublinea" in df_inv.columns:
             cols_inv_prod.append("descripcion_sublinea")
@@ -5321,7 +5515,6 @@ elif modulo_activo == "sugerencias":
             valor_total_inventario=("valor_total_inventario", "sum")
         ).reset_index()
 
-        # Unidades vendidas en el período
         if not df_v_prod.empty:
             df_v_uds = df_v_prod.groupby("codigo_articulo").agg(
                 unidades_vendidas=("unidades_vendidas", "sum"),
@@ -5335,26 +5528,17 @@ elif modulo_activo == "sugerencias":
 
         df_analisis_inv["unidades_vendidas"] = df_analisis_inv["unidades_vendidas"].fillna(0)
         df_analisis_inv["monto_vendido"] = df_analisis_inv["monto_vendido"].fillna(0.0)
-
-        # Velocidad de venta diaria (Run Rate)
         df_analisis_inv["venta_diaria_promedio"] = df_analisis_inv["unidades_vendidas"] / dias_periodo
-
-        # Días de cobertura de inventario proyectados
-        # Si venta diaria es 0, días cobertura se establece en 999 (sin rotación)
         df_analisis_inv["dias_cobertura"] = df_analisis_inv.apply(
             lambda r: (r["stock_actual"] / r["venta_diaria_promedio"]) if r["venta_diaria_promedio"] > 0 else (999 if r["stock_actual"] > 0 else 0),
             axis=1
         )
-
-        # Cantidad sugerida a reordenar para cubrir 30 días
         df_analisis_inv["sugerido_compra_30d"] = df_analisis_inv.apply(
             lambda r: max(int(np.ceil((r["venta_diaria_promedio"] * 30) + r["stock_minimo"] - r["stock_actual"])), 0),
             axis=1
         )
         df_analisis_inv["inversion_sugerida"] = df_analisis_inv["sugerido_compra_30d"] * df_analisis_inv["costo_unitario"]
 
-    # Segmentación de Alertas de Inventario
-    # A. Riesgo Crítico de Agotamiento / Quiebre (Cobertura < 7 días o Stock <= Stock Mínimo con demanda activa)
     df_quiebres_inminentes = pd.DataFrame()
     df_sobrestock = pd.DataFrame()
     df_hueso = pd.DataFrame()
@@ -5365,23 +5549,20 @@ elif modulo_activo == "sugerencias":
             (df_analisis_inv["unidades_vendidas"] > 0)
         ].sort_values("dias_cobertura", ascending=True)
 
-        # B. Sobrestock (Cobertura > 60 días con rotación)
         df_sobrestock = df_analisis_inv[
-            (df_analisis_inv["dias_cobertura"] > 60) & 
-            (df_analisis_inv["dias_cobertura"] < 999) & 
+            (df_analisis_inv["dias_cobertura"] > 60) &
+            (df_analisis_inv["dias_cobertura"] < 999) &
             (df_analisis_inv["stock_actual"] > df_analisis_inv["stock_minimo"] * 2)
         ].sort_values("valor_total_inventario", ascending=False)
 
-        # C. Inventario Inmovilizado / Lento movimiento (Cero ventas en el período pero con stock físico)
         df_hueso = df_analisis_inv[
-            (df_analisis_inv["unidades_vendidas"] == 0) & 
+            (df_analisis_inv["unidades_vendidas"] == 0) &
             (df_analisis_inv["stock_actual"] > 0)
         ].sort_values("valor_total_inventario", ascending=False)
 
     # -------------------------------------------------------------
-    # 2. MOTOR DE ANÁLISIS DE COMPRAS & PROVEEDORES
+    # 2. MOTOR DE ANÁLISIS DE COMPRAS & PROVEEDORES (fórmulas intactas)
     # -------------------------------------------------------------
-    # Variación de costos entre proveedores para el mismo producto
     df_oportunidad_compras = pd.DataFrame()
     if not df_comp.empty and "id_proveedor" in df_comp.columns:
         df_costos_comp = df_comp.groupby(["codigo_articulo", "nombre_producto", "nombre_proveedor"]).agg(
@@ -5390,28 +5571,23 @@ elif modulo_activo == "sugerencias":
             inversion_total=("total_compra_monto", "sum")
         ).reset_index()
 
-        # Identificar artículos comprados a más de un proveedor con diferencia de costo
         prov_count = df_costos_comp.groupby("codigo_articulo")["nombre_proveedor"].nunique()
         articulos_multiproveedor = prov_count[prov_count > 1].index.tolist()
 
         if articulos_multiproveedor:
             df_multi = df_costos_comp[df_costos_comp["codigo_articulo"].isin(articulos_multiproveedor)]
-
             filas_oportunidad = []
             for cod_art, g_art in df_multi.groupby("codigo_articulo"):
                 g_art_sorted = g_art.sort_values("costo_promedio")
                 mejor_fila = g_art_sorted.iloc[0]
                 peor_fila = g_art_sorted.iloc[-1]
-
                 c_min = mejor_fila["costo_promedio"]
                 c_max = peor_fila["costo_promedio"]
                 dif = c_max - c_min
-
                 if dif > 0.05:
                     uds_tot = g_art["unidades_compradas"].sum()
                     ahorro_pct = (dif / c_max * 100) if c_max > 0 else 0
                     ahorro_monto = dif * uds_tot
-
                     filas_oportunidad.append({
                         "codigo_articulo": cod_art,
                         "nombre_producto": mejor_fila["nombre_producto"],
@@ -5424,234 +5600,466 @@ elif modulo_activo == "sugerencias":
                         "unidades_totales": uds_tot,
                         "ahorro_potencial_monto": ahorro_monto
                     })
-
             if filas_oportunidad:
                 df_oportunidad_compras = pd.DataFrame(filas_oportunidad).sort_values("ahorro_potencial_monto", ascending=False)
 
     # -------------------------------------------------------------
-    # 3. MOTOR DE ANÁLISIS DE VENTAS & TICKETS
+    # 3. MOTOR DE ANÁLISIS DE VENTAS, MIX Y PARETO 80/20 (fórmulas intactas)
     # -------------------------------------------------------------
-    # Mix Contado vs Crédito vs Cashea y Ticket Promedio
-    tot_ventas_periodo = df_v_dia["total_facturado"].sum() if not df_v_dia.empty else 0
-    tot_contado_periodo = df_v_dia["ventas_contado"].sum() if "ventas_contado" in df_v_dia and not df_v_dia.empty else 0
-    tot_credito_periodo = df_v_dia["ventas_credito"].sum() if "ventas_credito" in df_v_dia and not df_v_dia.empty else 0
-    tot_cashea_periodo = df_v_dia["ventas_cashea"].sum() if "ventas_cashea" in df_v_dia and not df_v_dia.empty else 0
-    pct_contado_actual = (tot_contado_periodo / tot_ventas_periodo * 100) if tot_ventas_periodo > 0 else 0
-    pct_credito_actual = (tot_credito_periodo / tot_ventas_periodo * 100) if tot_ventas_periodo > 0 else 0
-    pct_cashea_actual = (tot_cashea_periodo / tot_ventas_periodo * 100) if tot_ventas_periodo > 0 else 0
+    tot_ventas_periodo = df_v_dia["total_facturado"].sum() if not df_v_dia.empty else 0.0
+    tot_contado_periodo = df_v_dia["ventas_contado"].sum() if "ventas_contado" in df_v_dia and not df_v_dia.empty else 0.0
+    tot_credito_periodo = df_v_dia["ventas_credito"].sum() if "ventas_credito" in df_v_dia and not df_v_dia.empty else 0.0
+    tot_cashea_periodo = df_v_dia["ventas_cashea"].sum() if "ventas_cashea" in df_v_dia and not df_v_dia.empty else 0.0
+    pct_contado_actual = (tot_contado_periodo / tot_ventas_periodo * 100) if tot_ventas_periodo > 0 else 0.0
+    pct_credito_actual = (tot_credito_periodo / tot_ventas_periodo * 100) if tot_ventas_periodo > 0 else 0.0
+    pct_cashea_actual = (tot_cashea_periodo / tot_ventas_periodo * 100) if tot_ventas_periodo > 0 else 0.0
 
-    # KPIs Principales de Diagnóstico
+    df_pareto = pd.DataFrame()
+    top_80 = pd.DataFrame()
+    pct_catalogo_80 = 0.0
+    if not df_v_prod.empty:
+        cols_pareto = ["codigo_articulo", "nombre_producto", "nombre_laboratorio", "descripcion_linea"]
+        cols_disp = [c for c in cols_pareto if c in df_v_prod.columns]
+        df_pareto = df_v_prod.groupby(cols_disp).agg(
+            total_venta=("total_venta_monto", "sum"),
+            unidades=("unidades_vendidas", "sum")
+        ).reset_index().sort_values("total_venta", ascending=False)
+        tot_ventas_p = df_pareto["total_venta"].sum()
+        df_pareto["pct_individual"] = (df_pareto["total_venta"] / tot_ventas_p * 100) if tot_ventas_p > 0 else 0.0
+        df_pareto["pct_acumulado"] = (df_pareto["total_venta"].cumsum() / tot_ventas_p * 100) if tot_ventas_p > 0 else 0.0
+        df_pareto["precio_promedio"] = round(df_pareto["total_venta"] / df_pareto["unidades"], 2)
+        top_80 = df_pareto[df_pareto["pct_acumulado"] <= 85].copy()
+        if top_80.empty and not df_pareto.empty:
+            top_80 = df_pareto.head(min(5, len(df_pareto))).copy()
+        pct_catalogo_80 = (len(top_80) / len(df_pareto) * 100) if len(df_pareto) > 0 else 0.0
+
     cap_sobrestock = df_sobrestock["valor_total_inventario"].sum() if not df_sobrestock.empty else 0.0
     cap_hueso_tot = df_hueso["valor_total_inventario"].sum() if not df_hueso.empty else 0.0
-    kpi1, kpi2, kpi3, kpi4 = st.columns(4, gap="small")
-    with kpi1:
-        st.markdown(render_kpi_card(
-            "Riesgo de Quiebre", f"{len(df_quiebres_inminentes):,}", "#dc2626",
-            icono_key="alert", subtexto="Cobertura < 7 días o mínimo", subtexto_color="#dc2626",
-            valores_spark=None, tipo_spark="barras", card_id="sug_qbr"
-        ), unsafe_allow_html=True)
-    with kpi2:
-        st.markdown(render_kpi_card(
-            "Capital Sobrestock", f"${cap_sobrestock:,.2f}", MV["amber"],
-            icono_key="box", subtexto=f"{len(df_sobrestock):,} productos (>60d)", subtexto_color="#d97706",
-            valores_spark=None, tipo_spark="barras", card_id="sug_sob"
-        ), unsafe_allow_html=True)
-    with kpi3:
-        st.markdown(render_kpi_card(
-            "Capital Inmovilizado", f"${cap_hueso_tot:,.2f}", MV["purple"],
-            icono_key="coins", subtexto=f"{len(df_hueso):,} productos sin venta", subtexto_color="#7e22ce",
-            valores_spark=None, tipo_spark="barras", card_id="sug_hue"
-        ), unsafe_allow_html=True)
-    with kpi4:
-        st.markdown(render_kpi_card(
-            "Oportunidades Compra", f"{len(df_oportunidad_compras):,}", "#16a34a",
-            icono_key="bulb", subtexto="Ahorro entre proveedores", subtexto_color="#16a34a",
-            valores_spark=None, tipo_spark="barras", card_id="sug_opp"
-        ), unsafe_allow_html=True)
+    inv_total_reorden = df_quiebres_inminentes["inversion_sugerida"].sum() if not df_quiebres_inminentes.empty else 0.0
+    ahorro_total_estimado = df_oportunidad_compras["ahorro_potencial_monto"].sum() if not df_oportunidad_compras.empty else 0.0
 
-    st.divider()
+    # Helper visual estandarizado para tarjetas de insight IA
+    _IA_TONOS = {
+        "verde":   (MV["green_text"], "#ecfdf3", "#c7ecd7"),
+        "cyan":    (MV["cyan"],       "#e6f5fb", "#bae6fd"),
+        "ambar":   (MV["amber"],      "#fff7ed", "#fed7aa"),
+        "rojo":    (MV["red"],        "#fef2f2", "#fecaca"),
+        "purpura": (MV["purple"],     "#f3e8f5", "#e4cbe8"),
+    }
 
-    # =============================================================
-    # SECCIÓN 1: RECOMENDACIONES DE INVENTARIO & REORDEN
-    # =============================================================
-    st.markdown("### 1. Acciones Inmediatas en Inventario & Abastecimiento")
-    
-    col_sug_inv1, col_sug_inv2 = st.columns(2)
+    def _render_ia_insight(titulo, mensaje, tono="purpura", icono="sparkles", modulo="", prioridad="", periodo=_periodo_lbl):
+        fg, bg, bdr = _IA_TONOS.get(tono, _IA_TONOS["purpura"])
+        tags = []
+        if prioridad:
+            tags.append(f'<span class="mv-ia-tag" style="background:{bg};color:{fg};border:1px solid {bdr};">{prioridad}</span>')
+        if modulo:
+            tags.append(f'<span class="mv-ia-tag mv-ia-tag-mod">{modulo}</span>')
+        if periodo:
+            tags.append(f'<span class="mv-ia-tag mv-ia-tag-date">{periodo}</span>')
+        st.markdown(
+            f'<div class="mv-ia-insight" style="border-left-color:{fg};">'
+            f'<div class="mv-ia-insight-top">'
+            f'<div class="mv-ia-insight-left">'
+            f'<div class="mv-ia-insight-ico" style="background:{bg};">{icono_lucide(icono, fg, 18)}</div>'
+            f'<div class="mv-ia-insight-title">{titulo}</div>'
+            f'</div>'
+            f'<div class="mv-ia-insight-meta">{"".join(tags)}</div>'
+            f'</div>'
+            f'<div class="mv-ia-insight-body">{mensaje}</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
 
-    with col_sug_inv1:
-        st.error(f"**Reposición Prioritaria (Quiebres y Cobertura Crítica: {len(df_quiebres_inminentes)} ítems)**")
-        st.caption("Artículos de alta demanda cuya existencia actual cubre menos de 7 días o ya están en quiebre.")
-        if not df_quiebres_inminentes.empty:
-            MivoDataTable(
-                df_quiebres_inminentes[[
-                    "codigo_articulo", "nombre_producto", "nombre_laboratorio", 
-                    "stock_actual", "venta_diaria_promedio", "dias_cobertura", "sugerido_compra_30d", "inversion_sugerida"
-                ]],
-                column_config={
-                    "codigo_articulo": "Código",
-                    "nombre_producto": "Producto",
-                    "nombre_laboratorio": "Laboratorio",
-                    "stock_actual": st.column_config.NumberColumn("Stock Hoy", format="%d"),
-                    "venta_diaria_promedio": st.column_config.NumberColumn("Venta/Día", format="%.1f"),
-                    "dias_cobertura": st.column_config.NumberColumn("Días Rest.", format="%.1f d"),
-                    "sugerido_compra_30d": st.column_config.NumberColumn("Pedir (30d)", format="%d uds"),
-                    "inversion_sugerida": st.column_config.NumberColumn("Inversión Est. ($)", format="$%.2f")
-                }
-            , key="tbl_26", title="Quiebres inminentes de stock")
-            inv_total_reorden = df_quiebres_inminentes["inversion_sugerida"].sum()
-            st.info(f"**Recomendación:** Se sugiere emitir órdenes de compra por un estimado de **${inv_total_reorden:,.2f}** para blindar la operación comercial de los próximos 30 días.")
-        else:
-            st.success("No se detectan quiebres de inventario ni productos en nivel crítico para este período.")
+    # Conteos reales para las 4 categorías
+    n_alertas_activas = (1 if not df_quiebres_inminentes.empty else 0) + (1 if not df_hueso.empty else 0) + (1 if not df_sobrestock.empty else 0) + (1 if pct_credito_actual > 40 else 0)
+    n_oportunidades = len(df_oportunidad_compras) + (1 if (pct_credito_actual < 10 and pct_cashea_actual < 5 and tot_ventas_periodo > 0) or (pct_cashea_actual > 25) else 0)
+    n_recs = (1 if not df_quiebres_inminentes.empty else 0) + (1 if not df_hueso.empty else 0) + (1 if not df_oportunidad_compras.empty else 0) + (1 if not top_80.empty else 0) + (1 if tot_ventas_periodo > 0 else 0)
 
-    with col_sug_inv2:
-        st.warning(f"**Inventario Inmovilizado / Lenta Rotación ({len(df_hueso)} ítems)**")
-        st.caption("Productos con existencias físicas y capital retenido que no registraron ventas en los últimos días.")
-        if not df_hueso.empty:
-            MivoDataTable(
-                df_hueso[[
-                    "codigo_articulo", "nombre_producto", "nombre_laboratorio", 
-                    "stock_actual", "costo_unitario", "valor_total_inventario"
-                ]],
-                column_config={
-                    "codigo_articulo": "Código",
-                    "nombre_producto": "Producto",
-                    "nombre_laboratorio": "Laboratorio",
-                    "stock_actual": st.column_config.NumberColumn("Stock Físico", format="%d"),
-                    "costo_unitario": st.column_config.NumberColumn("Costo Prom.", format="$%.2f"),
-                    "valor_total_inventario": st.column_config.NumberColumn("Capital Atrapado ($)", format="$%.2f")
-                }
-            , key="tbl_27", title="Inventario inmovilizado (capital atrapado)")
-            cap_hueso = df_hueso["valor_total_inventario"].sum()
-            st.warning(f"**Recomendación:** Existen **${cap_hueso:,.2f}** inmovilizados. Se aconseja implementar combos comerciales, promociones o evaluar devolución con proveedores.")
-        else:
-            st.success("Todo el inventario disponible ha presentado rotación en el período.")
+    # -------------------------------------------------------------
+    # TARJETAS DE LAS 4 CATEGORÍAS (Concepto MIVO Vision IA)
+    # -------------------------------------------------------------
+    _c_cat1, _c_cat2 = st.columns(2, gap="small")
+    with _c_cat1:
+        st.markdown(
+            f'<div class="mv-ia-cat-card">'
+            f'<div class="mv-ia-cat-head">'
+            f'<div class="mv-ia-cat-ico" style="background:#f3e8f5;">{icono_lucide("activity", MV["purple"], 22)}</div>'
+            f'<span class="mv-ia-cat-metric" style="background:#f3e8f5;color:{MV["purple"]};">{len(df_pareto):,} SKU analizados</span>'
+            f'</div>'
+            f'<div><div class="mv-ia-cat-title">Diagnóstico empresarial</div>'
+            f'<div class="mv-ia-cat-desc">Comprende el comportamiento de tu negocio: mix comercial, concentración Pareto 80/20 y distribución de compras.</div></div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+    with _c_cat2:
+        st.markdown(
+            f'<div class="mv-ia-cat-card">'
+            f'<div class="mv-ia-cat-head">'
+            f'<div class="mv-ia-cat-ico" style="background:#e6f5fb;">{icono_lucide("trending_up", MV["cyan"], 22)}</div>'
+            f'<span class="mv-ia-cat-metric" style="background:#e6f5fb;color:{MV["cyan"]};">{n_oportunidades:,} {"hallazgo" if n_oportunidades == 1 else "hallazgos"} · ${ahorro_total_estimado:,.0f}</span>'
+            f'</div>'
+            f'<div><div class="mv-ia-cat-title">Oportunidades</div>'
+            f'<div class="mv-ia-cat-desc">Identifica posibilidades de crecimiento y ahorro por arbitraje entre proveedores y modalidades de pago.</div></div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
 
-    st.divider()
+    _c_cat3, _c_cat4 = st.columns(2, gap="small")
+    with _c_cat3:
+        _al_col = MV["red"] if not df_quiebres_inminentes.empty else (MV["amber"] if n_alertas_activas > 0 else MV["green_text"])
+        _al_bg = "#fef2f2" if not df_quiebres_inminentes.empty else ("#fff7ed" if n_alertas_activas > 0 else "#ecfdf3")
+        st.markdown(
+            f'<div class="mv-ia-cat-card">'
+            f'<div class="mv-ia-cat-head">'
+            f'<div class="mv-ia-cat-ico" style="background:{_al_bg};">{icono_lucide("shield_alert", _al_col, 22)}</div>'
+            f'<span class="mv-ia-cat-metric" style="background:{_al_bg};color:{_al_col};">{len(df_quiebres_inminentes):,} {"crítico" if len(df_quiebres_inminentes) == 1 else "críticos"} · {n_alertas_activas} {"foco" if n_alertas_activas == 1 else "focos"}</span>'
+            f'</div>'
+            f'<div><div class="mv-ia-cat-title">Alertas inteligentes</div>'
+            f'<div class="mv-ia-cat-desc">Detecta situaciones que requieren atención: quiebres inminentes (&lt;7 d), sobrestock (&gt;60 d) y capital inmovilizado.</div></div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+    with _c_cat4:
+        st.markdown(
+            f'<div class="mv-ia-cat-card">'
+            f'<div class="mv-ia-cat-head">'
+            f'<div class="mv-ia-cat-ico" style="background:#ecfdf3;">{icono_lucide("lightbulb", MV["green_text"], 22)}</div>'
+            f'<span class="mv-ia-cat-metric" style="background:#ecfdf3;color:{MV["green_text"]};">{n_recs} {"acción sugerida" if n_recs == 1 else "acciones sugeridas"}</span>'
+            f'</div>'
+            f'<div><div class="mv-ia-cat-title">Recomendaciones</div>'
+            f'<div class="mv-ia-cat-desc">Transforma el análisis en decisiones concretas de reposición, negociación con droguerías y blindaje comercial.</div></div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
 
-    # =============================================================
-    # SECCIÓN 2: OPTIMIZACIÓN DE COMPRAS Y COSTOS
-    # =============================================================
-    st.markdown("### 2. Optimización de Compras y Negociación con Droguerías")
+    # -------------------------------------------------------------
+    # NAVEGACIÓN POR LAS 4 CATEGORÍAS DE MIVO VISION IA
+    # -------------------------------------------------------------
+    with st.container(key="mv_ia_section"):
+        tab_ia_diag, tab_ia_opp, tab_ia_alrt, tab_ia_rec = st.tabs([
+            "Diagnóstico empresarial",
+            f"Oportunidades ({n_oportunidades})",
+            f"Alertas inteligentes ({n_alertas_activas})",
+            f"Recomendaciones ({n_recs})",
+        ])
 
-    col_cmp_opt1, col_cmp_opt2 = st.columns([3, 2])
+        # =========================================================
+        # CATEGORÍA 1: DIAGNÓSTICO EMPRESARIAL
+        # =========================================================
+        with tab_ia_diag:
+            kpi1, kpi2, kpi3, kpi4 = st.columns(4, gap="small")
+            with kpi1:
+                st.markdown(render_kpi_card(
+                    "Riesgo de quiebre", f"{len(df_quiebres_inminentes):,}", MV["red"],
+                    icono_key="alert", subtexto="Cobertura < 7 días o mínimo", subtexto_color=MV["red"],
+                    valores_spark=None, tipo_spark="barras", card_id="sug_qbr"
+                ), unsafe_allow_html=True)
+            with kpi2:
+                st.markdown(render_kpi_card(
+                    "Capital sobrestock", f"${cap_sobrestock:,.2f}", MV["amber"],
+                    icono_key="box", subtexto=f"{len(df_sobrestock):,} productos (>60 d)", subtexto_color=MV["amber"],
+                    valores_spark=None, tipo_spark="barras", card_id="sug_sob"
+                ), unsafe_allow_html=True)
+            with kpi3:
+                st.markdown(render_kpi_card(
+                    "Capital inmovilizado", f"${cap_hueso_tot:,.2f}", MV["purple"],
+                    icono_key="coins", subtexto=f"{len(df_hueso):,} productos sin venta", subtexto_color=MV["purple"],
+                    valores_spark=None, tipo_spark="barras", card_id="sug_hue"
+                ), unsafe_allow_html=True)
+            with kpi4:
+                st.markdown(render_kpi_card(
+                    "Oportunidades compra", f"{len(df_oportunidad_compras):,}", MV["green"],
+                    icono_key="bulb", subtexto=f"Ahorro est. ${ahorro_total_estimado:,.0f}", subtexto_color=MV["green_text"],
+                    valores_spark=None, tipo_spark="barras", card_id="sug_opp"
+                ), unsafe_allow_html=True)
 
-    with col_cmp_opt1:
-        st.caption("Productos adquiridos a diferentes proveedores donde existe margen de ahorro por arbitraje de compra.")
-        if not df_oportunidad_compras.empty:
-            MivoDataTable(
-                df_oportunidad_compras[[
-                    "codigo_articulo", "nombre_producto", 
-                    "mejor_proveedor", "costo_min", 
-                    "proveedor_costoso", "costo_max", 
-                    "ahorro_potencial_pct", "ahorro_potencial_monto"
-                ]],
-                column_config={
-                    "codigo_articulo": "Cód.",
-                    "nombre_producto": "Descripción del Producto",
-                    "mejor_proveedor": "Mejor Proveedor",
-                    "costo_min": st.column_config.NumberColumn("Mejor Costo ($)", format="$%.2f"),
-                    "proveedor_costoso": "Prov. Más Costoso",
-                    "costo_max": st.column_config.NumberColumn("Costo Mayor ($)", format="$%.2f"),
-                    "ahorro_potencial_pct": st.column_config.NumberColumn("Ahorro %", format="%.1f%%"),
-                    "ahorro_potencial_monto": st.column_config.NumberColumn("Ahorro Estimado ($)", format="$%.2f")
-                }
-            , key="tbl_28", title="Comparativa de Precios entre Proveedores")
-            ahorro_total_estimado = df_oportunidad_compras["ahorro_potencial_monto"].sum()
-            st.info(f"**Recomendación:** Centralizar pedidos en el proveedor con mejor tarifa podría generar un ahorro acumulado de **${ahorro_total_estimado:,.2f}** en reposiciones futuras.")
-        else:
-            st.success("Los costos de adquisición se encuentran estables o los artículos fueron cotizados con un único proveedor.")
+            st.write("")
+            col_d1, col_d2 = st.columns([1.15, 1], gap="medium")
+            with col_d1:
+                if pct_credito_actual > 40:
+                    _mix_tono, _mix_prio = "ambar", "Advertencia"
+                    _mix_nota = f"El crédito tradicional alcanza <b>{pct_credito_actual:.1f}%</b> de la venta; conviene revisar plazos de cobranza."
+                elif pct_cashea_actual > 25:
+                    _mix_tono, _mix_prio = "cyan", "Informativo"
+                    _mix_nota = f"Cashea representa <b>{pct_cashea_actual:.1f}%</b> de la facturación, impulsando la rotación de ticket alto."
+                elif pct_credito_actual < 10 and pct_cashea_actual < 5 and tot_ventas_periodo > 0:
+                    _mix_tono, _mix_prio = "cyan", "Oportunidad"
+                    _mix_nota = f"Crédito ({pct_credito_actual:.1f}%) y Cashea ({pct_cashea_actual:.1f}%) bajos; existe margen para convenios comerciales."
+                else:
+                    _mix_tono, _mix_prio = "verde", "Favorable"
+                    _mix_nota = "Distribución equilibrada y saludable entre Contado, Crédito y Cashea."
 
-    with col_cmp_opt2:
-        st.markdown("#### Oportunidad en Líneas y Sublíneas")
-        if not df_comp.empty and "descripcion_linea" in df_comp.columns:
-            df_linea_comp = df_comp.groupby("descripcion_linea").agg(
-                inversion=("total_compra_monto", "sum"),
-                unidades=("unidades_compradas", "sum")
-            ).reset_index().sort_values("inversion", ascending=False)
+                _render_ia_insight(
+                    "Composición de facturación por modalidad de cobro",
+                    f"Facturación total: <b>${tot_ventas_periodo:,.2f}</b> · "
+                    f"Contado: <b>${tot_contado_periodo:,.2f}</b> ({pct_contado_actual:.1f}%) · "
+                    f"Crédito: <b>${tot_credito_periodo:,.2f}</b> ({pct_credito_actual:.1f}%) · "
+                    f"Cashea: <b>${tot_cashea_periodo:,.2f}</b> ({pct_cashea_actual:.1f}%).<br>{_mix_nota}",
+                    tono=_mix_tono, icono="activity", modulo="Ventas · Finanzas", prioridad=_mix_prio,
+                )
 
-            fig_bar_cmp = px.bar(
-                df_linea_comp,
-                x="inversion",
-                y="descripcion_linea",
-                orientation="h",
-                labels={"inversion": "Inversión ($)", "descripcion_linea": "Línea"},
-                title="Concentración de Compras por Línea",
-                color="inversion",
-                color_continuous_scale="Teal"
-            )
-            fig_bar_cmp.update_layout(yaxis={'categoryorder':'total ascending'}, height=300)
-            st.plotly_chart(aplicar_estilo_farma(fig_bar_cmp), width="stretch")
+                if not df_pareto.empty:
+                    _render_ia_insight(
+                        "Concentración comercial Pareto 80/20 (Clase A)",
+                        f"De <b>{len(df_pareto):,}</b> artículos activos con venta, <b>{len(top_80):,}</b> productos "
+                        f"(<b>{pct_catalogo_80:.1f}%</b> del catálogo) concentran la mayor tracción de la facturación del período.",
+                        tono="purpura", icono="activity", modulo="Ventas", prioridad="Análisis IA",
+                    )
 
-    st.divider()
+            with col_d2:
+                if not df_comp.empty and "descripcion_linea" in df_comp.columns:
+                    df_linea_comp = df_comp.groupby("descripcion_linea").agg(
+                        inversion=("total_compra_monto", "sum"),
+                        unidades=("unidades_compradas", "sum")
+                    ).reset_index().sort_values("inversion", ascending=False)
 
-    # =============================================================
-    # SECCIÓN 3: ESTRATEGIA COMERCIAL & MEJORA DE VENTAS
-    # =============================================================
-    st.markdown("### 3. Estrategia Comercial y Rendimiento en Ventas")
+                    fig_bar_cmp = px.bar(
+                        df_linea_comp,
+                        x="inversion",
+                        y="descripcion_linea",
+                        orientation="h",
+                        labels={"inversion": "Inversión ($)", "descripcion_linea": "Línea"},
+                        title="Concentración de compras por línea",
+                        color="inversion",
+                        color_continuous_scale=["#BAE6FD", MV["cyan"], MV["navy"]],
+                    )
+                    fig_bar_cmp.update_layout(
+                        yaxis={"categoryorder": "total ascending"},
+                        xaxis=dict(tickprefix="$", tickformat=",.0f"),
+                        height=max(280, len(df_linea_comp) * 34 + 90),
+                        margin=dict(l=20, r=24, t=44, b=32),
+                    )
+                    st.plotly_chart(aplicar_estilo_farma(fig_bar_cmp), width="stretch")
+                else:
+                    st.info("Sin registros de compras por línea en el período.")
 
-    col_v_sug1, col_v_sug2 = st.columns(2)
+            if not top_80.empty:
+                MivoDataTable(
+                    top_80[[
+                        "codigo_articulo", "nombre_producto", "nombre_laboratorio",
+                        "unidades", "total_venta", "pct_individual", "pct_acumulado"
+                    ]],
+                    column_config={
+                        "codigo_articulo": "Código",
+                        "nombre_producto": "Producto Estrella (Tracción)",
+                        "nombre_laboratorio": "Laboratorio",
+                        "unidades": st.column_config.NumberColumn("Uds Vendidas", format="%d"),
+                        "total_venta": st.column_config.NumberColumn("Facturación ($)", format="$%.2f"),
+                        "pct_individual": st.column_config.NumberColumn("% Venta", format="%.2f%%"),
+                        "pct_acumulado": st.column_config.NumberColumn("% Acumulado", format="%.1f%%")
+                    },
+                    key="tbl_29",
+                    title="Productos estrella Pareto 80/20 (Clase A)",
+                )
+            else:
+                st.info("Sin registros de venta para calcular Pareto.")
 
-    with col_v_sug1:
-        st.markdown("#### Mix de Facturación: Contado vs Crédito vs Cashea")
-        st.write(f"- Facturación Total: **${tot_ventas_periodo:,.2f}**")
-        st.write(f"- Ventas de Contado: **${tot_contado_periodo:,.2f}** ({pct_contado_actual:.1f}%)")
-        st.write(f"- Ventas a Crédito: **${tot_credito_periodo:,.2f}** ({pct_credito_actual:.1f}%)")
-        st.write(f"- Ventas Cashea: **${tot_cashea_periodo:,.2f}** ({pct_cashea_actual:.1f}%)")
+        # =========================================================
+        # CATEGORÍA 2: OPORTUNIDADES
+        # =========================================================
+        with tab_ia_opp:
+            if not df_oportunidad_compras.empty:
+                _render_ia_insight(
+                    f"Arbitraje de costos entre proveedores ({len(df_oportunidad_compras):,} artículos)",
+                    f"Se detectaron diferencias de costo unitario superiores a $0.05 en artículos adquiridos a múltiples droguerías. "
+                    f"Centralizar pedidos en la tarifa más competitiva representa un ahorro potencial estimado de <b>${ahorro_total_estimado:,.2f}</b>.",
+                    tono="cyan", icono="trending_up", modulo="Compras", prioridad="Oportunidad",
+                )
+                MivoDataTable(
+                    df_oportunidad_compras[[
+                        "codigo_articulo", "nombre_producto",
+                        "mejor_proveedor", "costo_min",
+                        "proveedor_costoso", "costo_max",
+                        "ahorro_potencial_pct", "ahorro_potencial_monto"
+                    ]],
+                    column_config={
+                        "codigo_articulo": "Cód.",
+                        "nombre_producto": "Descripción del Producto",
+                        "mejor_proveedor": "Mejor Proveedor",
+                        "costo_min": st.column_config.NumberColumn("Mejor Costo ($)", format="$%.2f"),
+                        "proveedor_costoso": "Prov. Más Costoso",
+                        "costo_max": st.column_config.NumberColumn("Costo Mayor ($)", format="$%.2f"),
+                        "ahorro_potencial_pct": st.column_config.NumberColumn("Ahorro %", format="%.1f%%"),
+                        "ahorro_potencial_monto": st.column_config.NumberColumn("Ahorro Estimado ($)", format="$%.2f")
+                    },
+                    key="tbl_28",
+                    title="Comparativa de precios entre proveedores",
+                )
+            else:
+                _render_ia_insight(
+                    "Estabilidad de costos de adquisición",
+                    "Los costos de adquisición se encuentran estables o los artículos del período fueron comprados a un único proveedor.",
+                    tono="verde", icono="trending_up", modulo="Compras", prioridad="Favorable",
+                )
 
-        if pct_credito_actual > 40:
-            st.warning(f"**Atención:** El volumen de crédito tradicional representa el **{pct_credito_actual:.1f}%** de la venta total. Se sugiere revisar la política de plazos de cobranza para proteger el flujo de caja operativo.")
-        elif pct_cashea_actual > 25:
-            st.info(f"**Cashea:** La modalidad Cashea representa el **{pct_cashea_actual:.1f}%** de la facturación, siendo un catalizador clave en la rotación de artículos de mayor valor.")
-        elif pct_credito_actual < 10 and pct_cashea_actual < 5:
-            st.info(f"**Oportunidad:** El crédito tradicional ({pct_credito_actual:.1f}%) y Cashea ({pct_cashea_actual:.1f}%) son bajos. Existe margen para impulsar convenios y facilidades de pago para incrementar el ticket promedio.")
-        else:
-            st.success("La distribución entre Contado, Crédito y Cashea se mantiene en un rango equilibrado y saludable.")
+            if pct_cashea_actual > 25:
+                _render_ia_insight(
+                    "Tracción destacada en modalidad Cashea",
+                    f"La modalidad Cashea aporta el <b>{pct_cashea_actual:.1f}%</b> (${tot_cashea_periodo:,.2f}) de la facturación, "
+                    f"consolidándose como catalizador de rotación en artículos de mayor valor.",
+                    tono="cyan", icono="trending_up", modulo="Ventas", prioridad="Oportunidad",
+                )
+            elif pct_credito_actual < 10 and pct_cashea_actual < 5 and tot_ventas_periodo > 0:
+                _render_ia_insight(
+                    "Margen de crecimiento en facilidades de pago",
+                    f"El crédito tradicional (<b>{pct_credito_actual:.1f}%</b>) y Cashea (<b>{pct_cashea_actual:.1f}%</b>) tienen baja participación. "
+                    f"Existe espacio para activar convenios o financiamiento que impulsen el ticket promedio.",
+                    tono="cyan", icono="trending_up", modulo="Ventas", prioridad="Oportunidad",
+                )
 
-    with col_v_sug2:
-        st.markdown("#### Productos Tracción (Estrategia 80/20 Pareto)")
-        if not df_v_prod.empty:
-            cols_pareto = ["codigo_articulo", "nombre_producto", "nombre_laboratorio", "descripcion_linea"]
-            cols_disp = [c for c in cols_pareto if c in df_v_prod.columns]
+        # =========================================================
+        # CATEGORÍA 3: ALERTAS INTELIGENTES
+        # =========================================================
+        with tab_ia_alrt:
+            if not df_quiebres_inminentes.empty:
+                _render_ia_insight(
+                    f"Quiebres inminentes y cobertura crítica ({len(df_quiebres_inminentes):,} artículos)",
+                    f"Artículos con demanda activa cuya existencia cubre menos de 7 días o se encuentra en stock mínimo. "
+                    f"Inversión estimada para reposición a 30 días: <b>${inv_total_reorden:,.2f}</b>.",
+                    tono="rojo", icono="shield_alert", modulo="Inventario", prioridad="Crítica",
+                )
+                MivoDataTable(
+                    df_quiebres_inminentes[[
+                        "codigo_articulo", "nombre_producto", "nombre_laboratorio",
+                        "stock_actual", "venta_diaria_promedio", "dias_cobertura", "sugerido_compra_30d", "inversion_sugerida"
+                    ]],
+                    column_config={
+                        "codigo_articulo": "Código",
+                        "nombre_producto": "Producto",
+                        "nombre_laboratorio": "Laboratorio",
+                        "stock_actual": st.column_config.NumberColumn("Stock Hoy", format="%d"),
+                        "venta_diaria_promedio": st.column_config.NumberColumn("Venta/Día", format="%.1f"),
+                        "dias_cobertura": st.column_config.NumberColumn("Días Rest.", format="%.1f d"),
+                        "sugerido_compra_30d": st.column_config.NumberColumn("Pedir (30d)", format="%d uds"),
+                        "inversion_sugerida": st.column_config.NumberColumn("Inversión Est. ($)", format="$%.2f")
+                    },
+                    key="tbl_26",
+                    title="Quiebres inminentes de stock",
+                )
+            else:
+                _render_ia_insight(
+                    "Sin quiebres críticos de inventario",
+                    "No se detectan artículos con demanda activa por debajo del stock mínimo o con cobertura menor a 7 días.",
+                    tono="verde", icono="shield_alert", modulo="Inventario", prioridad="Favorable",
+                )
 
-            df_pareto = df_v_prod.groupby(cols_disp).agg(
-                total_venta=("total_venta_monto", "sum"),
-                unidades=("unidades_vendidas", "sum")
-            ).reset_index().sort_values("total_venta", ascending=False)
+            if not df_hueso.empty:
+                _render_ia_insight(
+                    f"Inventario inmovilizado sin rotación ({len(df_hueso):,} artículos)",
+                    f"Existen <b>${cap_hueso_tot:,.2f}</b> en capital retenido en productos con existencia física y cero ventas durante el período.",
+                    tono="ambar", icono="shield_alert", modulo="Inventario", prioridad="Advertencia",
+                )
+                MivoDataTable(
+                    df_hueso[[
+                        "codigo_articulo", "nombre_producto", "nombre_laboratorio",
+                        "stock_actual", "costo_unitario", "valor_total_inventario"
+                    ]],
+                    column_config={
+                        "codigo_articulo": "Código",
+                        "nombre_producto": "Producto",
+                        "nombre_laboratorio": "Laboratorio",
+                        "stock_actual": st.column_config.NumberColumn("Stock Físico", format="%d"),
+                        "costo_unitario": st.column_config.NumberColumn("Costo Prom.", format="$%.2f"),
+                        "valor_total_inventario": st.column_config.NumberColumn("Capital Atrapado ($)", format="$%.2f")
+                    },
+                    key="tbl_27",
+                    title="Inventario inmovilizado (capital atrapado)",
+                )
+            else:
+                _render_ia_insight(
+                    "Rotación activa de inventario",
+                    "Todo el inventario con existencias físicas registró rotación durante el período analizado.",
+                    tono="verde", icono="shield_alert", modulo="Inventario", prioridad="Favorable",
+                )
 
-            tot_ventas_p = df_pareto["total_venta"].sum()
-            df_pareto["pct_individual"] = (df_pareto["total_venta"] / tot_ventas_p * 100) if tot_ventas_p > 0 else 0
-            df_pareto["pct_acumulado"] = (df_pareto["total_venta"].cumsum() / tot_ventas_p * 100) if tot_ventas_p > 0 else 0
-            df_pareto["precio_promedio"] = round(df_pareto["total_venta"] / df_pareto["unidades"], 2)
+            if not df_sobrestock.empty:
+                _render_ia_insight(
+                    f"Sobrestock detectado con cobertura superior a 60 días ({len(df_sobrestock):,} artículos)",
+                    f"Se identificaron <b>${cap_sobrestock:,.2f}</b> en productos cuya existencia supera el doble del mínimo y cubre más de 60 días de venta.",
+                    tono="ambar", icono="shield_alert", modulo="Inventario", prioridad="Advertencia",
+                )
+                MivoDataTable(
+                    df_sobrestock[[
+                        "codigo_articulo", "nombre_producto", "nombre_laboratorio",
+                        "stock_actual", "dias_cobertura", "valor_total_inventario"
+                    ]],
+                    column_config={
+                        "codigo_articulo": "Código",
+                        "nombre_producto": "Producto",
+                        "nombre_laboratorio": "Laboratorio",
+                        "stock_actual": st.column_config.NumberColumn("Stock Actual", format="%d"),
+                        "dias_cobertura": st.column_config.NumberColumn("Días Cobertura", format="%.0f d"),
+                        "valor_total_inventario": st.column_config.NumberColumn("Capital Sobrestock ($)", format="$%.2f")
+                    },
+                    key="tbl_30",
+                    title="Productos en sobrestock (>60 días)",
+                )
 
-            top_80 = df_pareto[df_pareto["pct_acumulado"] <= 85].copy()
-            # Si el corte fue muy estricto y quedó vacío, asegurar al menos los primeros
-            if top_80.empty and not df_pareto.empty:
-                top_80 = df_pareto.head(min(5, len(df_pareto))).copy()
+            if pct_credito_actual > 40:
+                _render_ia_insight(
+                    "Exposición elevada en ventas a crédito tradicional",
+                    f"El crédito tradicional representa <b>{pct_credito_actual:.1f}%</b> (${tot_credito_periodo:,.2f}) de la facturación total. "
+                    f"Monitoree los plazos de cobranza en el módulo Finanzas para proteger el flujo de caja.",
+                    tono="ambar", icono="shield_alert", modulo="Ventas · Finanzas", prioridad="Advertencia",
+                )
 
-            pct_catalogo_80 = (len(top_80) / len(df_pareto) * 100) if len(df_pareto) > 0 else 0
+        # =========================================================
+        # CATEGORÍA 4: RECOMENDACIONES
+        # =========================================================
+        with tab_ia_rec:
+            if not df_quiebres_inminentes.empty:
+                _render_ia_insight(
+                    "Emitir órdenes de reposición prioritaria (cobertura 30 días)",
+                    f"Se recomienda generar órdenes de compra por un estimado de <b>${inv_total_reorden:,.2f}</b> para reponer "
+                    f"<b>{len(df_quiebres_inminentes):,}</b> artículos críticos y blindar la operación de los próximos 30 días.",
+                    tono="purpura", icono="lightbulb", modulo="Inventario · Compras", prioridad="Alta",
+                )
 
-            st.write(f"- Artículos activos en venta: **{len(df_pareto)}**")
-            st.write(f"- Artículos estrella (Clase A): **{len(top_80)} ({pct_catalogo_80:.1f}% del catálogo)**")
-            st.info(f"**Recomendación:** Blindar con stock de seguridad y acuerdos exclusivos estos **{len(top_80)} productos**, ya que concentran el 80% de la facturación.")
+            if not df_hueso.empty:
+                _render_ia_insight(
+                    "Activar plan de liberación de capital inmovilizado",
+                    f"Existen <b>${cap_hueso_tot:,.2f}</b> retenidos en <b>{len(df_hueso):,}</b> productos sin rotación. "
+                    f"Se aconseja implementar combos comerciales, descuentos dirigidos o evaluar devoluciones con proveedores.",
+                    tono="purpura", icono="lightbulb", modulo="Inventario", prioridad="Media",
+                )
 
-            # Tabla Interactiva de Artículos Tracción (Pareto 80/20)
-            MivoDataTable(
-                top_80[[
-                    "codigo_articulo", "nombre_producto", "nombre_laboratorio", 
-                    "unidades", "total_venta", "pct_individual", "pct_acumulado"
-                ]],
-                column_config={
-                    "codigo_articulo": "Código",
-                    "nombre_producto": "Producto Estrella (Tracción)",
-                    "nombre_laboratorio": "Laboratorio",
-                    "unidades": st.column_config.NumberColumn("Uds Vendidas", format="%d"),
-                    "total_venta": st.column_config.NumberColumn("Facturación ($)", format="$%.2f"),
-                    "pct_individual": st.column_config.NumberColumn("% Venta", format="%.2f%%"),
-                    "pct_acumulado": st.column_config.NumberColumn("% Acumulado", format="%.1f%%")
-                }
-            , key="tbl_29", title="Productos estrella Pareto 80/20 (Clase A)")
-        else:
-            st.info("Sin registros de venta para calcular Pareto.")
+            if not df_oportunidad_compras.empty:
+                _render_ia_insight(
+                    "Centralizar pedidos en proveedores con menor costo unitario",
+                    f"Consolidar las reposiciones de <b>{len(df_oportunidad_compras):,}</b> artículos multiproveedor en la mejor tarifa "
+                    f"detectada podría generar un ahorro estimado de <b>${ahorro_total_estimado:,.2f}</b>.",
+                    tono="purpura", icono="lightbulb", modulo="Compras", prioridad="Oportunidad",
+                )
+
+            if not top_80.empty:
+                _render_ia_insight(
+                    "Blindar stock de seguridad en productos estrella (Pareto 80/20)",
+                    f"Asegurar disponibilidad permanente y acuerdos comerciales preferentes en los <b>{len(top_80):,}</b> productos Clase A "
+                    f"(<b>{pct_catalogo_80:.1f}%</b> del catálogo activo) que sostienen la mayor parte de la facturación.",
+                    tono="purpura", icono="lightbulb", modulo="Ventas", prioridad="Estratégica",
+                )
+
+            if tot_ventas_periodo > 0:
+                if pct_credito_actual > 40:
+                    _rec_mix = f"Revisar límites y plazos de cobranza del crédito tradicional ({pct_credito_actual:.1f}% de las ventas) para preservar liquidez."
+                    _rec_tono, _rec_pr = "ambar", "Atención"
+                elif pct_credito_actual < 10 and pct_cashea_actual < 5:
+                    _rec_mix = f"Evaluar convenios y planes de financiamiento (crédito {pct_credito_actual:.1f}% y Cashea {pct_cashea_actual:.1f}%) para elevar el ticket promedio."
+                    _rec_tono, _rec_pr = "cyan", "Crecimiento"
+                else:
+                    _rec_mix = f"Mantener la política comercial actual: el mix Contado ({pct_contado_actual:.1f}%), Crédito ({pct_credito_actual:.1f}%) y Cashea ({pct_cashea_actual:.1f}%) es equilibrado."
+                    _rec_tono, _rec_pr = "verde", "Favorable"
+                _render_ia_insight(
+                    "Gestión del mix de modalidades de cobro",
+                    _rec_mix,
+                    tono=_rec_tono, icono="lightbulb", modulo="Ventas · Finanzas", prioridad=_rec_pr,
+                )
+
+            with st.expander("Alcance actual del motor analítico MIVO Vision IA", expanded=False, icon=":material/info:"):
+                st.markdown(
+                    "- **Capacidades activas (datos reales filtrados):** cobertura de inventario y punto de reorden a 30 días, detección de quiebres (<7 d), sobrestock (>60 d), inventario inmovilizado, arbitraje de precios entre proveedores, análisis de mix de cobro y clasificación Pareto 80/20.\n"
+                    "- **Capacidades no disponibles aún en el motor actual (pendientes de desarrollo futuro):** pronósticos predictivos de demanda por series temporales, alertas automáticas de morosidad/anomalías en CxC y CxP, y consultas en lenguaje natural asistidas por LLM."
+                )
 
 
 # =========================================================================
