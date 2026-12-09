@@ -70,8 +70,8 @@ INSERT INTO maestro_tipos_proveedor (codigo_tipo_proveedor, descripcion) VALUES
 ('99', 'Otros')
 ON DUPLICATE KEY UPDATE descripcion=VALUES(descripcion);
 
--- 6. Maestro Segmentos de Proveedor (MIVO ERP 7.1 - Norma Oficial)
-INSERT INTO maestro_segmentos_proveedor (codigo_segmento, descripcion) VALUES
+-- 6. Maestro Segmentos Unificado (Proveedores y Clientes - Origen VFP: SEGMENTO.DBF)
+INSERT INTO maestro_segmentos (codigo_segmento, descripcion) VALUES
 ('P0101', 'Droguerías Estratégicas'),
 ('P0102', 'Droguerías Habituales'),
 ('P0103', 'Droguerías Ocasionales'),
@@ -89,22 +89,19 @@ INSERT INTO maestro_segmentos_proveedor (codigo_segmento, descripcion) VALUES
 ('P0401', 'Proveedores de Software'),
 ('P0402', 'Hardware e Infraestructura'),
 ('P0501', 'Transporte y Envíos'),
-('P9999', 'Otros Proveedores')
-ON DUPLICATE KEY UPDATE descripcion=VALUES(descripcion);
-
--- 7. Maestro Tipos y Segmentos de Cliente (MIVO ERP 7.1)
-INSERT INTO maestro_tipos_cliente (codigo_tipo_cliente, descripcion) VALUES
-('A01', 'Contado'),
-('A02', 'Crédito')
-ON DUPLICATE KEY UPDATE descripcion=VALUES(descripcion);
-
-INSERT INTO maestro_segmentos_cliente (codigo_segmento_cliente, descripcion) VALUES
+('P9999', 'Otros Proveedores'),
 ('C01', 'Ventas Mostrador'),
 ('C02', 'Empresa / Comercio'),
 ('C03', 'Farmacia Intercompañía'),
 ('C04', 'Instituciones / Seguros'),
 ('C05', 'Empleados'),
 ('C99', 'Otros Clientes')
+ON DUPLICATE KEY UPDATE descripcion=VALUES(descripcion);
+
+-- 7. Maestro Tipos de Cliente (MIVO ERP 7.1)
+INSERT INTO maestro_tipos_cliente (codigo_tipo_cliente, descripcion) VALUES
+('A01', 'Contado'),
+('A02', 'Crédito')
 ON DUPLICATE KEY UPDATE descripcion=VALUES(descripcion);
 
 -- 8. Maestro Proveedores (Enlazados con códigos 01..10 y P0101..P9999)
@@ -236,16 +233,34 @@ INSERT INTO kpi_cajas_efectivo (id_sucursal, fecha, tipo_caja, moneda, saldo_efe
 ON DUPLICATE KEY UPDATE saldo_efectivo=VALUES(saldo_efectivo);
 
 -- 19. CxC (enlazado a id_cliente) y CxP (enlazado a id_proveedor)
-INSERT INTO kpi_cxc_diario (id_sucursal, fecha, id_cliente, saldo_pendiente, monto_otorgado_hoy, monto_recuperado_hoy) VALUES
-(1, CURDATE(), 3, 4500.00, 600.00, 1200.00),
-(1, CURDATE(), 4, 3200.00, 450.00, 800.00),
-(1, CURDATE(), 5, 1850.00, 200.00, 500.00),
-(1, CURDATE(), 1, 420.00, 150.00, 0.00),
-(2, CURDATE(), 2, 310.50, 80.00, 50.00)
+INSERT INTO kpi_cxc_diario (id_sucursal, fecha, id_cliente, saldo_pendiente) VALUES
+(1, CURDATE(), 3, 4500.00),
+(1, CURDATE(), 4, 3200.00),
+(1, CURDATE(), 5, 1850.00),
+(1, CURDATE(), 1, 420.00),
+(2, CURDATE(), 2, 310.50)
 ON DUPLICATE KEY UPDATE saldo_pendiente=VALUES(saldo_pendiente);
 
-INSERT INTO kpi_cxp_diario (id_sucursal, fecha, id_proveedor, saldo_por_pagar) VALUES
+INSERT INTO kpi_cxp_diario (id_sucursal, fecha, id_proveedor, saldo_pendiente) VALUES
 (1, CURDATE(), 1, 7850.00),
 (1, CURDATE(), 2, 5620.00),
 (1, CURDATE(), 3, 3940.00)
-ON DUPLICATE KEY UPDATE saldo_por_pagar=VALUES(saldo_por_pagar);
+ON DUPLICATE KEY UPDATE saldo_pendiente=VALUES(saldo_pendiente);
+
+-- 20. Maestro de Cuentas de Ingreso/Egreso y Egresos Diarios de Caja y Bancos (sin cuenta IV)
+INSERT INTO maestro_cuentas_ingr_egr (codigo_cuenta, descripcion, cta_contab) VALUES
+('001', 'Nómina y Beneficios de Personal', '5.1.01.001'),
+('002', 'Servicios Públicos (Agua, Luz, Internet)', '5.1.02.001'),
+('003', 'Alquiler y Condominio de Locales', '5.1.03.001'),
+('004', 'Mantenimiento y Reparaciones', '5.1.04.001'),
+('005', 'Gastos Administrativos y Papelería', '5.1.05.001'),
+('006', 'Transporte, Fletes y Delivery', '5.1.06.001')
+ON DUPLICATE KEY UPDATE descripcion=VALUES(descripcion), cta_contab=VALUES(cta_contab);
+
+INSERT INTO kpi_egresos_diario (id_sucursal, fecha, id_cuenta_ingr_egr, origen, total_egreso, cantidad_movimientos)
+SELECT 1, CURDATE(), id_cuenta_ingr_egr, 'BANCO', 1250.00, 2 FROM maestro_cuentas_ingr_egr WHERE codigo_cuenta = '001'
+UNION ALL
+SELECT 1, CURDATE(), id_cuenta_ingr_egr, 'CAJA', 185.50, 4 FROM maestro_cuentas_ingr_egr WHERE codigo_cuenta = '005'
+UNION ALL
+SELECT 1, CURDATE(), id_cuenta_ingr_egr, 'BANCO', 420.00, 1 FROM maestro_cuentas_ingr_egr WHERE codigo_cuenta = '002'
+ON DUPLICATE KEY UPDATE total_egreso=VALUES(total_egreso), cantidad_movimientos=VALUES(cantidad_movimientos);

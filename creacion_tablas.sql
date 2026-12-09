@@ -69,11 +69,20 @@ CREATE TABLE IF NOT EXISTS maestro_tipos_proveedor (
     fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
--- 5. TABLA MAESTRA: SEGMENTOS DE PROVEEDOR (Norma MIVO ERP 7.1)
-CREATE TABLE IF NOT EXISTS maestro_segmentos_proveedor (
+-- 5. TABLA MAESTRA: SEGMENTOS (Unificada para Proveedores y Clientes - Origen VFP: SEGMENTO.DBF)
+CREATE TABLE IF NOT EXISTS maestro_segmentos (
     id_segmento INT AUTO_INCREMENT PRIMARY KEY,
-    codigo_segmento VARCHAR(10) NOT NULL UNIQUE,        -- Códigos oficiales MIVO: P0101 a P0111, P0201 a P0801, P9999
-    descripcion VARCHAR(120) NOT NULL,                  -- Droguerías Estratégicas, Habituales, Laboratorios, etc.
+    codigo_segmento VARCHAR(10) NOT NULL UNIQUE,        -- SEGMENTO.CO_SEG (C(6) en Profit Plus, hasta 10)
+    descripcion VARCHAR(120) NOT NULL,                  -- SEGMENTO.SEG_DES (C(60) en Profit Plus, hasta 120)
+    fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- 5.3 TABLA MAESTRA: CUENTAS DE INGRESO Y EGRESO (CTA_INGR.DBF en Profit Plus)
+CREATE TABLE IF NOT EXISTS maestro_cuentas_ingr_egr (
+    id_cuenta_ingr_egr INT AUTO_INCREMENT PRIMARY KEY,
+    codigo_cuenta VARCHAR(10) NOT NULL UNIQUE,          -- CTA_INGR.CO_INGR (C(6) en Profit Plus)
+    descripcion VARCHAR(100) NOT NULL,                  -- CTA_INGR.DESCRIP (C(60) en Profit Plus)
+    cta_contab VARCHAR(30) NULL,                        -- CTA_INGR.CTA_CONTAB (C(20) en Profit Plus)
     fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
@@ -84,16 +93,17 @@ CREATE TABLE IF NOT EXISTS maestro_proveedores (
     nombre_proveedor VARCHAR(150) NOT NULL,             -- Ej: Droguería Cobeca, Droguería Nena, Drolanca
     rif_proveedor VARCHAR(20),                          -- Ej: J-00012345-1
     tipo_proveedor VARCHAR(10) DEFAULT '01',            -- Clave foránea al tipo de proveedor oficial (01 Mercancía)
-    segmento VARCHAR(10) DEFAULT 'P0101',               -- Clave foránea al segmento de proveedor (P0101 Droguerías Estratégicas)
+    segmento VARCHAR(10) NULL DEFAULT NULL,             -- Clave foránea a maestro_segmentos (PROV.CO_SEG)
     telefono VARCHAR(30),
     fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_prov_seg (segmento),
     FOREIGN KEY (tipo_proveedor) REFERENCES maestro_tipos_proveedor(codigo_tipo_proveedor)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    FOREIGN KEY (segmento) REFERENCES maestro_segmentos_proveedor(codigo_segmento)
-        ON UPDATE CASCADE ON DELETE RESTRICT
+    FOREIGN KEY (segmento) REFERENCES maestro_segmentos(codigo_segmento)
+        ON UPDATE CASCADE ON DELETE SET NULL
 );
 
--- 7. TABLA MAESTRA: TIPOS Y SEGMENTOS DE CLIENTE (Norma MIVO ERP 7.1)
+-- 7. TABLA MAESTRA: TIPOS DE CLIENTE (Norma MIVO ERP 7.1)
 CREATE TABLE IF NOT EXISTS maestro_tipos_cliente (
     id_tipo_cliente INT AUTO_INCREMENT PRIMARY KEY,
     codigo_tipo_cliente VARCHAR(10) NOT NULL UNIQUE,    -- Códigos oficiales MIVO: A01 (Contado), A02 (Crédito)
@@ -101,20 +111,13 @@ CREATE TABLE IF NOT EXISTS maestro_tipos_cliente (
     fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS maestro_segmentos_cliente (
-    id_segmento_cliente INT AUTO_INCREMENT PRIMARY KEY,
-    codigo_segmento_cliente VARCHAR(10) NOT NULL UNIQUE,-- Códigos oficiales MIVO: C01 a C05, C99
-    descripcion VARCHAR(100) NOT NULL,                  -- Mostrador, Empresa, Intercompañía, Instituciones, Empleados
-    fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
-
--- 7.1 TABLA MAESTRA: CLIENTES (Normalizado con Tipos y Segmentos MIVO ERP 7.1)
+-- 7.1 TABLA MAESTRA: CLIENTES (Normalizado con Tipos de Cliente y Segmentos unificados)
 CREATE TABLE IF NOT EXISTS maestro_clientes (
     id_cliente INT AUTO_INCREMENT PRIMARY KEY,
     codigo_cliente VARCHAR(20) NOT NULL UNIQUE,         -- Código de cliente de hasta 20 caracteres
     nombre_cliente VARCHAR(150) NOT NULL,               -- Nombre o Razón Social
     tipo_cliente VARCHAR(10) NOT NULL DEFAULT 'A01',    -- Enlace a maestro_tipos_cliente (A01 / A02)
-    segmento_cliente VARCHAR(10) NOT NULL DEFAULT 'C01',-- Enlace a maestro_segmentos_cliente (C01..C05, C99)
+    segmento_cliente VARCHAR(10) NULL DEFAULT NULL,     -- Enlace a maestro_segmentos (CLIENTES.CO_SEG)
     identificacion VARCHAR(30),                         -- Cédula o RIF
     telefono VARCHAR(30),
     fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -122,8 +125,8 @@ CREATE TABLE IF NOT EXISTS maestro_clientes (
     INDEX idx_cte_seg (segmento_cliente),
     FOREIGN KEY (tipo_cliente) REFERENCES maestro_tipos_cliente(codigo_tipo_cliente)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    FOREIGN KEY (segmento_cliente) REFERENCES maestro_segmentos_cliente(codigo_segmento_cliente)
-        ON UPDATE CASCADE ON DELETE RESTRICT
+    FOREIGN KEY (segmento_cliente) REFERENCES maestro_segmentos(codigo_segmento)
+        ON UPDATE CASCADE ON DELETE SET NULL
 );
 
 -- 8. TABLA MAESTRA: PRODUCTOS (Normalizada con enlace a Líneas, Sublíneas y Laboratorios)
@@ -139,9 +142,6 @@ CREATE TABLE IF NOT EXISTS maestro_productos (
     id_categoria INT NULL DEFAULT NULL,           -- Enlace al maestro de categorías (CAT_ART.DBF)
     id_principio_activo INT NULL DEFAULT NULL,    -- Enlace opcional a maestro_principios_activos (puede ser NULL)
     recipe BOOLEAN NOT NULL DEFAULT FALSE,        -- Indica si el artículo requiere récipe médico (0=No, 1=Sí)
-    precio_oferta DECIMAL(10, 2) NOT NULL DEFAULT 0.00, -- Precio promocional / de oferta del producto
-    fecha_desde DATE NULL DEFAULT NULL,           -- Fecha de inicio de vigencia de la oferta
-    fecha_hasta DATE NULL DEFAULT NULL,           -- Fecha de fin de vigencia de la oferta
     fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (id_linea) REFERENCES maestro_lineas(id_linea),
     FOREIGN KEY (id_sublinea) REFERENCES maestro_sublineas(id_sublinea),
@@ -185,8 +185,8 @@ CREATE TABLE IF NOT EXISTS kpi_inventario_sucursal (
     costo_unitario DECIMAL(10, 2) NOT NULL DEFAULT 0.00,  -- Costo de adquisición/reposición
     precio_unitario DECIMAL(10, 2) NOT NULL DEFAULT 0.00, -- Precio de venta al público (PVP)
     precio_oferta DECIMAL(10, 2) NOT NULL DEFAULT 0.00,   -- Precio de oferta por sucursal (prec_vta5)
-    fecha_desde DATE NULL DEFAULT NULL,                   -- Fecha inicio de oferta por sucursal (fe_des_p5)
-    fecha_hasta DATE NULL DEFAULT NULL,                   -- Fecha fin de oferta por sucursal (fe_has_p5)
+    fecha_desde DATE NULL DEFAULT NULL,                   -- Fecha inicio de oferta por sucursal (fec_des_p5)
+    fecha_hasta DATE NULL DEFAULT NULL,                   -- Fecha fin de oferta por sucursal (fec_has_p5)
     valor_total_inventario DECIMAL(12, 2) GENERATED ALWAYS AS (stock_actual * costo_unitario) STORED,
     valor_venta_inventario DECIMAL(12, 2) GENERATED ALWAYS AS (stock_actual * precio_unitario) STORED,
     ultima_actualizacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -315,9 +315,7 @@ CREATE TABLE IF NOT EXISTS kpi_cxc_diario (
     id_sucursal INT NOT NULL,
     fecha DATE NOT NULL,
     id_cliente INT NOT NULL,                      -- Enlace al maestro de clientes
-    saldo_pendiente DECIMAL(12, 2) NOT NULL,      -- Lo que nos debe acumulado a la fecha
-    monto_otorgado_hoy DECIMAL(12, 2) NOT NULL DEFAULT 0.00,  -- Crédito nuevo asignado hoy
-    monto_recuperado_hoy DECIMAL(12, 2) NOT NULL DEFAULT 0.00,-- Cobranza/Abonos recibidos hoy
+    saldo_pendiente DECIMAL(14, 2) NOT NULL,      -- Saldo pendiente por cobrar acumulado a la fecha (USD)
     ultima_actualizacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (id_sucursal) REFERENCES sucursales(id_sucursal),
     FOREIGN KEY (id_cliente) REFERENCES maestro_clientes(id_cliente),
@@ -330,7 +328,7 @@ CREATE TABLE IF NOT EXISTS kpi_cxp_diario (
     id_sucursal INT NOT NULL,
     fecha DATE NOT NULL,
     id_proveedor INT NOT NULL,                    -- Enlace al maestro de proveedores
-    saldo_por_pagar DECIMAL(12, 2) NOT NULL,      -- Deuda total acumulada a la fecha
+    saldo_pendiente DECIMAL(14, 2) NOT NULL,      -- Saldo pendiente por pagar acumulado a la fecha (USD)
     ultima_actualizacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (id_sucursal) REFERENCES sucursales(id_sucursal),
     FOREIGN KEY (id_proveedor) REFERENCES maestro_proveedores(id_proveedor),
@@ -349,4 +347,19 @@ CREATE TABLE IF NOT EXISTS kpi_pagos_proveedores (
     FOREIGN KEY (id_sucursal) REFERENCES sucursales(id_sucursal),
     FOREIGN KEY (id_proveedor) REFERENCES maestro_proveedores(id_proveedor),
     UNIQUE KEY uq_suc_pago_prov_fecha (id_sucursal, id_proveedor, fecha, medio_pago)
+);
+
+-- 18. KPI: Egresos Diarios por Cuenta de Ingreso/Egreso (Movimientos de Caja y Bancos, sin cuenta IV)
+CREATE TABLE IF NOT EXISTS kpi_egresos_diario (
+    id_registro BIGINT AUTO_INCREMENT PRIMARY KEY,
+    id_sucursal INT NOT NULL,
+    fecha DATE NOT NULL,
+    id_cuenta_ingr_egr INT NOT NULL,              -- Enlace a maestro_cuentas_ingr_egr (CTA_EGRE)
+    origen ENUM('CAJA', 'BANCO') NOT NULL,        -- Procedencia del movimiento: MOV_CAJ o MOV_BAN
+    total_egreso DECIMAL(14, 2) NOT NULL,         -- Suma diaria de MONTO_H / tasa (USD)
+    cantidad_movimientos INT NOT NULL DEFAULT 0,  -- Número de movimientos registrados ese día
+    ultima_actualizacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (id_sucursal) REFERENCES sucursales(id_sucursal),
+    FOREIGN KEY (id_cuenta_ingr_egr) REFERENCES maestro_cuentas_ingr_egr(id_cuenta_ingr_egr),
+    UNIQUE KEY uq_suc_fecha_cta_origen (id_sucursal, fecha, id_cuenta_ingr_egr, origen)
 );
