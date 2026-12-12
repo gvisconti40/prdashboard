@@ -181,7 +181,7 @@ CREATE TABLE IF NOT EXISTS kpi_inventario_sucursal (
     id_sucursal INT NOT NULL,
     id_producto INT NOT NULL,                     -- Enlace numérico al maestro de productos
     stock_actual INT NOT NULL DEFAULT 0,
-    stock_minimo INT NOT NULL DEFAULT 0,          -- Umbral por farmacia
+    frecuencia DECIMAL(10, 4) NOT NULL DEFAULT 0.0000,    -- Frecuencia diaria de venta por farmacia (frec_art.frecn)
     costo_unitario DECIMAL(10, 2) NOT NULL DEFAULT 0.00,  -- Costo de adquisición/reposición
     precio_unitario DECIMAL(10, 2) NOT NULL DEFAULT 0.00, -- Precio de venta al público (PVP)
     precio_oferta DECIMAL(10, 2) NOT NULL DEFAULT 0.00,   -- Precio de oferta por sucursal (prec_vta5)

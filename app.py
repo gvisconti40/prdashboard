@@ -2180,12 +2180,38 @@ section[data-testid="stSidebar"] > div:first-child { background: var(--mv-navy) 
     background: #f0f9fd !important;
 }
 
+/* Evita que el margin-bottom negativo (-1rem) de stMarkdownContainer superponga TOTALES sobre el scroll horizontal */
+[data-testid="stMarkdownContainer"]:has(.mv-tbl-wrap),
+[class*="st-key-mv_grid_"] [data-testid="stMarkdownContainer"] {
+    margin-bottom: 0 !important;
+}
+
 /* Tabla HTML corporativa: sin líneas verticales, separadores horizontales #E2E8F0 */
 .mv-tbl-wrap {
     width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     background: var(--mv-white);
+    position: relative;
+    z-index: 3;
+    scrollbar-width: auto;
+    scrollbar-color: #94A3B8 #F1F5F9;
+}
+.mv-tbl-wrap::-webkit-scrollbar {
+    height: 10px;
+    width: 10px;
+}
+.mv-tbl-wrap::-webkit-scrollbar-track {
+    background: #F1F5F9;
+    border-radius: 999px;
+}
+.mv-tbl-wrap::-webkit-scrollbar-thumb {
+    background: #94A3B8;
+    border-radius: 999px;
+    border: 2px solid #F1F5F9;
+}
+.mv-tbl-wrap::-webkit-scrollbar-thumb:hover {
+    background: var(--mv-cyan);
 }
 .mv-tbl {
     width: 100%;
@@ -3040,7 +3066,7 @@ def generar_datos_prueba():
                 "id_sucursal": suc["id_sucursal"],
                 "id_producto": p["id_producto"],
                 "stock_actual": act_stk,
-                "stock_minimo": min_stk,
+                "frecuencia": round(min_stk / 15.0, 4),
                 "costo_unitario": c_unit,
                 "precio_unitario": p_unit,
                 "valor_total_inventario": round(act_stk * c_unit, 2),
@@ -3809,7 +3835,7 @@ def _render_pantalla_login():
                             st.session_state["auth_remembered_user"] = str(_u_in).strip()
                         else:
                             st.session_state.pop("auth_remembered_user", None)
-                        st.session_state["modo_datos"] = "Simulación (Datos de Prueba)"
+                        st.session_state["modo_datos"] = "Conexión MySQL en Vivo"
                         st.session_state["modulo_activo"] = "resumen"
                         st.rerun()
                     else:
@@ -3895,12 +3921,21 @@ if st.session_state["sidebar_contraido"]:
     """, unsafe_allow_html=True)
 
 # Fuente de datos: se gestiona desde el módulo Configuración y persiste en la sesión
-OPCIONES_FUENTE = ["Simulación (Datos de Prueba)", "Conexión MySQL en Vivo"]
+OPCIONES_FUENTE = ["Conexión MySQL en Vivo", "Simulación (Datos de Prueba)"]
 if st.session_state.get("modo_datos") not in OPCIONES_FUENTE:
     st.session_state["modo_datos"] = OPCIONES_FUENTE[0]
 modo_datos = st.session_state["modo_datos"]
 modo_datos_solicitado = modo_datos
 error_conexion_mysql = None
+
+# Parámetro operativo de inventario (días de cobertura para calcular stock mínimo = frecuencia * días de stock)
+if "dias_stock" not in st.session_state:
+    st.session_state["dias_stock"] = 15
+try:
+    dias_stock_cfg = max(1, int(st.session_state["dias_stock"]))
+except Exception:
+    dias_stock_cfg = 15
+    st.session_state["dias_stock"] = 15
 
 # Espacios reservados en orden visual: 1) Encabezado + título de módulo, 2) Barra de filtros generales y chips
 slot_encabezado = st.container()
@@ -4048,17 +4083,17 @@ inicio_mes = hoy.replace(day=1)
 
 def _filtros_default():
     return {
-        "zona": "Todas las zonas",
-        "id_sucursal": None,
+        "zona": [],
+        "id_sucursal": [],
         "rango_fecha": (inicio_mes, hoy),
-        "id_linea": None,
-        "id_sublinea": None,
-        "id_lab": None,
-        "id_articulo": None,
-        "tipo_prov": "Todos los tipos",
-        "seg_prov": "Todos los segmentos",
-        "id_prov": None,
-        "id_cliente": None,
+        "id_linea": [],
+        "id_sublinea": [],
+        "id_lab": [],
+        "id_articulo": [],
+        "tipo_prov": [],
+        "seg_prov": [],
+        "id_prov": [],
+        "id_cliente": [],
     }
 
 if "filtros" not in st.session_state:
@@ -4066,54 +4101,84 @@ if "filtros" not in st.session_state:
 if "filtros_rev" not in st.session_state:
     st.session_state["filtros_rev"] = 0
 
-def _label_por_valor(opciones_dict, valor):
-    for k, v in opciones_dict.items():
-        if v == valor:
-            return k
-    return next(iter(opciones_dict.keys()))
+def _sanear_lista_vals(raw, valid_vals, cast_fn=None):
+    vset = set(valid_vals)
+    items = list(raw) if isinstance(raw, (list, tuple, set)) else ([raw] if raw is not None else [])
+    out = []
+    for x in items:
+        if x in vset:
+            val = cast_fn(x) if cast_fn else x
+            if val not in out:
+                out.append(val)
+    return out
 
-def _opt_sucursales(zona_sel):
+def _sanear_dlg_keys(raw, valid_keys):
+    vset = set(valid_keys)
+    items = list(raw) if isinstance(raw, (list, tuple, set)) else ([raw] if raw is not None else [])
+    out = []
+    for k in items:
+        if k in vset and k not in out:
+            out.append(k)
+    return out
+
+def _labels_por_valores(opciones_dict, valores):
+    vset = set(valores or [])
+    return [k for k, v in opciones_dict.items() if v in vset]
+
+def _sql_in_int(vals):
+    return f"IN ({','.join(str(int(v)) for v in vals)})"
+
+def _sql_in_str(vals):
+    esc = [str(v).replace("'", "''") for v in vals]
+    return "IN (" + ",".join(f"'{s}'" for s in esc) + ")"
+
+def _opt_sucursales(zonas_sel):
     df_f = df_sucursales.copy()
-    if zona_sel != "Todas las zonas" and "zona" in df_f.columns:
-        df_f = df_f[df_f["zona"] == zona_sel]
-    opts = {"Todas las sucursales de la zona" if zona_sel != "Todas las zonas" else "Todas las sucursales": None}
+    z_list = list(zonas_sel) if isinstance(zonas_sel, (list, tuple, set)) else ([zonas_sel] if zonas_sel and zonas_sel != "Todas las zonas" else [])
+    if z_list and "zona" in df_f.columns:
+        df_f = df_f[df_f["zona"].isin(z_list)]
+    opts = {}
     for _, row in df_f.iterrows():
         cod_txt = f"[{row['codigo_sucursal']}] " if "codigo_sucursal" in row and pd.notna(row['codigo_sucursal']) else ""
         ciudad_txt = f" - {row['ciudad']}" if pd.notna(row['ciudad']) else ""
-        zona_txt = f" ({row['zona']})" if pd.notna(row.get('zona')) and zona_sel == "Todas las zonas" else ""
+        zona_txt = f" ({row['zona']})" if pd.notna(row.get('zona')) and not z_list else ""
         opts[f"{cod_txt}{row['nombre']}{ciudad_txt}{zona_txt}"] = int(row['id_sucursal'])
     return opts, df_f
 
 def _opt_lineas():
-    opts = {"Todas las líneas": None}
+    opts = {}
     for _, row in df_lineas_cat.iterrows():
         opts[f"[{row['codigo_linea']}] {row['descripcion_linea']}"] = int(row['id_linea'])
     return opts
 
-def _opt_sublineas(id_lin):
+def _opt_sublineas(ids_lin):
     df_f = df_sublineas_cat.copy()
-    if id_lin is not None and "id_linea" in df_f.columns:
-        df_f = df_f[(df_f["id_linea"] == id_lin) | (df_f["id_linea"].isna())]
-    opts = {"Todas las sublíneas": None}
+    if ids_lin and "id_linea" in df_f.columns:
+        _l_list = list(ids_lin) if isinstance(ids_lin, (list, tuple, set)) else [ids_lin]
+        df_f = df_f[df_f["id_linea"].isin(_l_list) | df_f["id_linea"].isna()]
+    opts = {}
     for _, row in df_f.iterrows():
         opts[f"[{row['codigo_sublinea']}] {row['descripcion_sublinea']}"] = int(row['id_sublinea'])
     return opts, df_f
 
 def _opt_labs():
-    opts = {"Todos los laboratorios": None}
+    opts = {}
     for _, row in df_labs_cat.iterrows():
         opts[f"[{row['codigo_laboratorio']}] {row['nombre_laboratorio']}"] = int(row['id_laboratorio'])
     return opts
 
-def _opt_articulos(id_lin, id_sub, id_lb):
+def _opt_articulos(ids_lin, ids_sub, ids_lb):
     df_f = df_catalogo_prod.copy()
-    if id_lin is not None and "id_linea" in df_f.columns:
-        df_f = df_f[df_f["id_linea"] == id_lin]
-    if id_sub is not None and "id_sublinea" in df_f.columns:
-        df_f = df_f[df_f["id_sublinea"] == id_sub]
-    if id_lb is not None and "id_laboratorio" in df_f.columns:
-        df_f = df_f[df_f["id_laboratorio"] == id_lb]
-    opts = {"Todos los artículos": None}
+    if ids_lin and "id_linea" in df_f.columns:
+        _l_list = list(ids_lin) if isinstance(ids_lin, (list, tuple, set)) else [ids_lin]
+        df_f = df_f[df_f["id_linea"].isin(_l_list)]
+    if ids_sub and "id_sublinea" in df_f.columns:
+        _s_list = list(ids_sub) if isinstance(ids_sub, (list, tuple, set)) else [ids_sub]
+        df_f = df_f[df_f["id_sublinea"].isin(_s_list)]
+    if ids_lb and "id_laboratorio" in df_f.columns:
+        _lb_list = list(ids_lb) if isinstance(ids_lb, (list, tuple, set)) else [ids_lb]
+        df_f = df_f[df_f["id_laboratorio"].isin(_lb_list)]
+    opts = {}
     for _, row in df_f.iterrows():
         sku_txt = f"[{row['codigo_articulo']}] " if pd.notna(row.get('codigo_articulo')) else ""
         opts[f"{sku_txt}{row['nombre_producto']}"] = int(row['id_producto'])
@@ -4125,7 +4190,7 @@ def _opt_tipos_prov():
         for _, r_tp in df_tipos_prov_cat.iterrows():
             map_desc[r_tp["codigo_tipo_proveedor"]] = r_tp["descripcion"]
     disp = sorted([str(t).strip().upper() for t in df_provs_cat["tipo_proveedor"].dropna().unique().tolist() if str(t).strip()]) if "tipo_proveedor" in df_provs_cat else []
-    opts = {"Todos los tipos": "Todos los tipos"}
+    opts = {}
     for t_cod in disp:
         desc_t = f" - {map_desc[t_cod]}" if t_cod in map_desc else ""
         opts[f"[{t_cod}]{desc_t}"] = t_cod
@@ -4137,19 +4202,23 @@ def _opt_segs_prov():
         for _, r_sg in df_segs_prov_cat.iterrows():
             map_desc[r_sg["codigo_segmento"]] = r_sg["descripcion"]
     disp = sorted([str(s).strip().upper() for s in df_provs_cat["segmento"].dropna().unique().tolist() if str(s).strip()]) if "segmento" in df_provs_cat else []
-    opts = {"Todos los segmentos": "Todos los segmentos"}
+    opts = {}
     for s_cod in disp:
         desc_s = f" - {map_desc[s_cod]}" if s_cod in map_desc else ""
         opts[f"[{s_cod}]{desc_s}"] = s_cod
     return opts
 
-def _opt_provs(t_sel, s_sel):
+def _opt_provs(t_sels, s_sels):
     df_f = df_provs_cat.copy()
-    if t_sel != "Todos los tipos" and "tipo_proveedor" in df_f.columns:
-        df_f = df_f[df_f["tipo_proveedor"].str.upper() == t_sel]
-    if s_sel != "Todos los segmentos" and "segmento" in df_f.columns:
-        df_f = df_f[df_f["segmento"].str.upper() == s_sel]
-    opts = {"Todos los proveedores": None}
+    if t_sels and "tipo_proveedor" in df_f.columns:
+        _t_list = [str(x).upper() for x in (t_sels if isinstance(t_sels, (list, tuple, set)) else [t_sels]) if x != "Todos los tipos"]
+        if _t_list:
+            df_f = df_f[df_f["tipo_proveedor"].astype(str).str.upper().isin(_t_list)]
+    if s_sels and "segmento" in df_f.columns:
+        _s_list = [str(x).upper() for x in (s_sels if isinstance(s_sels, (list, tuple, set)) else [s_sels]) if x != "Todos los segmentos"]
+        if _s_list:
+            df_f = df_f[df_f["segmento"].astype(str).str.upper().isin(_s_list)]
+    opts = {}
     for _, row in df_f.iterrows():
         tipo_tag = f" ({row['tipo_proveedor']})" if pd.notna(row.get('tipo_proveedor')) else ""
         seg_tag = f" [{row['segmento']}]" if pd.notna(row.get('segmento')) else ""
@@ -4157,7 +4226,7 @@ def _opt_provs(t_sel, s_sel):
     return opts, df_f
 
 def _opt_clientes():
-    opts = {"Todos los clientes": None}
+    opts = {}
     for _, row in df_clientes_cat.iterrows():
         tipo_t = f" ({row['tipo_cliente']})" if pd.notna(row.get('tipo_cliente')) else ""
         opts[f"[{row['codigo_cliente']}] {row['nombre_cliente']}{tipo_t}"] = int(row['id_cliente'])
@@ -4165,47 +4234,37 @@ def _opt_clientes():
 
 # Catálogo de zonas y saneamiento del estado actual ante cambios de fuente de datos
 zonas_disponibles = sorted([z for z in df_sucursales["zona"].dropna().unique().tolist() if str(z).strip()]) if "zona" in df_sucursales else []
-zonas_opciones = ["Todas las zonas"] + zonas_disponibles
+zonas_opciones = list(zonas_disponibles)
 
 flt = st.session_state["filtros"]
-if flt["zona"] not in zonas_opciones:
-    flt["zona"] = "Todas las zonas"
+flt["zona"] = _sanear_lista_vals(flt.get("zona"), zonas_opciones)
 
 opciones_sucursales, df_sucursales_filtradas = _opt_sucursales(flt["zona"])
-if flt["id_sucursal"] not in opciones_sucursales.values():
-    flt["id_sucursal"] = None
+flt["id_sucursal"] = _sanear_lista_vals(flt.get("id_sucursal"), opciones_sucursales.values(), int)
 
 lineas_opciones = _opt_lineas()
-if flt["id_linea"] not in lineas_opciones.values():
-    flt["id_linea"] = None
+flt["id_linea"] = _sanear_lista_vals(flt.get("id_linea"), lineas_opciones.values(), int)
 
 sublineas_opciones, df_sublineas_filtradas = _opt_sublineas(flt["id_linea"])
-if flt["id_sublinea"] not in sublineas_opciones.values():
-    flt["id_sublinea"] = None
+flt["id_sublinea"] = _sanear_lista_vals(flt.get("id_sublinea"), sublineas_opciones.values(), int)
 
 labs_opciones = _opt_labs()
-if flt["id_lab"] not in labs_opciones.values():
-    flt["id_lab"] = None
+flt["id_lab"] = _sanear_lista_vals(flt.get("id_lab"), labs_opciones.values(), int)
 
 articulos_opciones, df_articulos_disponibles = _opt_articulos(flt["id_linea"], flt["id_sublinea"], flt["id_lab"])
-if flt["id_articulo"] not in articulos_opciones.values():
-    flt["id_articulo"] = None
+flt["id_articulo"] = _sanear_lista_vals(flt.get("id_articulo"), articulos_opciones.values(), int)
 
 opciones_tipo_prov_dict = _opt_tipos_prov()
-if flt["tipo_prov"] not in opciones_tipo_prov_dict.values():
-    flt["tipo_prov"] = "Todos los tipos"
+flt["tipo_prov"] = _sanear_lista_vals(flt.get("tipo_prov"), opciones_tipo_prov_dict.values())
 
 opciones_seg_prov_dict = _opt_segs_prov()
-if flt["seg_prov"] not in opciones_seg_prov_dict.values():
-    flt["seg_prov"] = "Todos los segmentos"
+flt["seg_prov"] = _sanear_lista_vals(flt.get("seg_prov"), opciones_seg_prov_dict.values())
 
 provs_opciones, df_provs_filtrados = _opt_provs(flt["tipo_prov"], flt["seg_prov"])
-if flt["id_prov"] not in provs_opciones.values():
-    flt["id_prov"] = None
+flt["id_prov"] = _sanear_lista_vals(flt.get("id_prov"), provs_opciones.values(), int)
 
 clientes_opciones = _opt_clientes()
-if flt["id_cliente"] not in clientes_opciones.values():
-    flt["id_cliente"] = None
+flt["id_cliente"] = _sanear_lista_vals(flt.get("id_cliente"), clientes_opciones.values(), int)
 
 # Callbacks de la barra superior y chips removibles
 def _limpiar_todos_filtros():
@@ -4215,48 +4274,47 @@ def _limpiar_todos_filtros():
 def _quitar_filtro(campo):
     f = st.session_state["filtros"]
     if campo == "zona":
-        f["zona"] = "Todas las zonas"
-        f["id_sucursal"] = None
+        f["zona"] = []
+        f["id_sucursal"] = []
     elif campo == "id_sucursal":
-        f["id_sucursal"] = None
+        f["id_sucursal"] = []
     elif campo == "rango_fecha":
         f["rango_fecha"] = (inicio_mes, hoy)
     elif campo == "id_linea":
-        f["id_linea"] = None
-        f["id_sublinea"] = None
-        f["id_articulo"] = None
+        f["id_linea"] = []
+        f["id_sublinea"] = []
+        f["id_articulo"] = []
     elif campo == "id_sublinea":
-        f["id_sublinea"] = None
-        f["id_articulo"] = None
+        f["id_sublinea"] = []
+        f["id_articulo"] = []
     elif campo == "id_lab":
-        f["id_lab"] = None
-        f["id_articulo"] = None
+        f["id_lab"] = []
+        f["id_articulo"] = []
     elif campo == "id_articulo":
-        f["id_articulo"] = None
+        f["id_articulo"] = []
     elif campo == "tipo_prov":
-        f["tipo_prov"] = "Todos los tipos"
-        f["id_prov"] = None
+        f["tipo_prov"] = []
+        f["id_prov"] = []
     elif campo == "seg_prov":
-        f["seg_prov"] = "Todos los segmentos"
-        f["id_prov"] = None
+        f["seg_prov"] = []
+        f["id_prov"] = []
     elif campo == "id_prov":
-        f["id_prov"] = None
+        f["id_prov"] = []
     elif campo == "id_cliente":
-        f["id_cliente"] = None
+        f["id_cliente"] = []
     st.session_state["filtros_rev"] += 1
 
 def _sync_bar_zona(rev_val):
-    z = st.session_state.get(f"bar_zona_{rev_val}", "Todas las zonas")
+    z_list = list(st.session_state.get(f"bar_zona_{rev_val}", []) or [])
     f = st.session_state["filtros"]
-    f["zona"] = z
-    opts_s, _ = _opt_sucursales(z)
-    if f["id_sucursal"] not in opts_s.values():
-        f["id_sucursal"] = None
+    f["zona"] = z_list
+    opts_s, _ = _opt_sucursales(z_list)
+    f["id_sucursal"] = _sanear_lista_vals(f.get("id_sucursal"), opts_s.values(), int)
     st.session_state["filtros_rev"] += 1
 
 def _sync_bar_sede(rev_val, opts_map):
-    lbl = st.session_state.get(f"bar_sede_{rev_val}")
-    st.session_state["filtros"]["id_sucursal"] = opts_map.get(lbl, None)
+    lbls = st.session_state.get(f"bar_sede_{rev_val}", []) or []
+    st.session_state["filtros"]["id_sucursal"] = [opts_map[k] for k in lbls if k in opts_map]
 
 def _sync_bar_fecha(rev_val):
     val = st.session_state.get(f"bar_fecha_{rev_val}")
@@ -4270,74 +4328,116 @@ def _abrir_panel_filtros():
 
     # Grupo 1: Filtros generales (sincronizados con la barra superior)
     with st.expander("Filtros generales", expanded=True, icon=":material/apartment:"):
-        d_zona = st.selectbox("Zona geográfica", options=zonas_opciones, key="dlg_zona")
+        st.session_state["dlg_zona"] = _sanear_dlg_keys(st.session_state.get("dlg_zona", []), zonas_opciones)
+        d_zona = st.multiselect(
+            "Zona geográfica",
+            options=zonas_opciones,
+            placeholder="Todas las zonas",
+            key="dlg_zona",
+        )
         d_suc_opts, _ = _opt_sucursales(d_zona)
         d_suc_keys = list(d_suc_opts.keys())
-        if st.session_state.get("dlg_sede") not in d_suc_opts:
-            st.session_state["dlg_sede"] = d_suc_keys[0]
-        d_sede_lbl = st.selectbox("Sede", options=d_suc_keys, key="dlg_sede")
-        d_id_suc = d_suc_opts[d_sede_lbl]
+        st.session_state["dlg_sede"] = _sanear_dlg_keys(st.session_state.get("dlg_sede", []), d_suc_opts)
+        d_sede_lbls = st.multiselect(
+            "Sede",
+            options=d_suc_keys,
+            placeholder="Todas las sucursales de la zona" if d_zona else "Todas las sucursales",
+            key="dlg_sede",
+        )
+        d_id_suc = [d_suc_opts[k] for k in d_sede_lbls if k in d_suc_opts]
         d_fecha = st.date_input("Rango de fechas", max_value=hoy, key="dlg_fecha")
 
     # Grupo 2: Productos e inventario
-    _exp_prod = any(flt[k] is not None for k in ("id_linea", "id_sublinea", "id_lab", "id_articulo"))
+    _exp_prod = any(bool(flt[k]) for k in ("id_linea", "id_sublinea", "id_lab", "id_articulo"))
     with st.expander("Productos e inventario", expanded=_exp_prod, icon=":material/inventory_2:"):
         d_lin_keys = list(lineas_opciones.keys())
-        if st.session_state.get("dlg_linea") not in lineas_opciones:
-            st.session_state["dlg_linea"] = d_lin_keys[0]
-        d_lin_lbl = st.selectbox("Línea de producto", options=d_lin_keys, key="dlg_linea")
-        d_id_lin = lineas_opciones[d_lin_lbl]
+        st.session_state["dlg_linea"] = _sanear_dlg_keys(st.session_state.get("dlg_linea", []), lineas_opciones)
+        d_lin_lbls = st.multiselect(
+            "Línea de producto",
+            options=d_lin_keys,
+            placeholder="Todas las líneas",
+            key="dlg_linea",
+        )
+        d_id_lin = [lineas_opciones[k] for k in d_lin_lbls if k in lineas_opciones]
 
         d_sub_opts, _ = _opt_sublineas(d_id_lin)
         d_sub_keys = list(d_sub_opts.keys())
-        if st.session_state.get("dlg_sublinea") not in d_sub_opts:
-            st.session_state["dlg_sublinea"] = d_sub_keys[0]
-        d_sub_lbl = st.selectbox("Sublínea de producto", options=d_sub_keys, key="dlg_sublinea")
-        d_id_sub = d_sub_opts[d_sub_lbl]
+        st.session_state["dlg_sublinea"] = _sanear_dlg_keys(st.session_state.get("dlg_sublinea", []), d_sub_opts)
+        d_sub_lbls = st.multiselect(
+            "Sublínea de producto",
+            options=d_sub_keys,
+            placeholder="Todas las sublíneas",
+            key="dlg_sublinea",
+        )
+        d_id_sub = [d_sub_opts[k] for k in d_sub_lbls if k in d_sub_opts]
 
         d_lab_keys = list(labs_opciones.keys())
-        if st.session_state.get("dlg_lab") not in labs_opciones:
-            st.session_state["dlg_lab"] = d_lab_keys[0]
-        d_lab_lbl = st.selectbox("Laboratorio / Marca", options=d_lab_keys, key="dlg_lab")
-        d_id_lab = labs_opciones[d_lab_lbl]
+        st.session_state["dlg_lab"] = _sanear_dlg_keys(st.session_state.get("dlg_lab", []), labs_opciones)
+        d_lab_lbls = st.multiselect(
+            "Laboratorio / Marca",
+            options=d_lab_keys,
+            placeholder="Todos los laboratorios",
+            key="dlg_lab",
+        )
+        d_id_lab = [labs_opciones[k] for k in d_lab_lbls if k in labs_opciones]
 
         d_art_opts, _ = _opt_articulos(d_id_lin, d_id_sub, d_id_lab)
         d_art_keys = list(d_art_opts.keys())
-        if st.session_state.get("dlg_articulo") not in d_art_opts:
-            st.session_state["dlg_articulo"] = d_art_keys[0]
-        d_art_lbl = st.selectbox("Artículo / Producto", options=d_art_keys, key="dlg_articulo")
-        d_id_art = d_art_opts[d_art_lbl]
+        st.session_state["dlg_articulo"] = _sanear_dlg_keys(st.session_state.get("dlg_articulo", []), d_art_opts)
+        d_art_lbls = st.multiselect(
+            "Artículo / Producto",
+            options=d_art_keys,
+            placeholder="Todos los artículos",
+            key="dlg_articulo",
+        )
+        d_id_art = [d_art_opts[k] for k in d_art_lbls if k in d_art_opts]
 
     # Grupo 3: Proveedores y compras
-    _exp_prov = (flt["tipo_prov"] != "Todos los tipos") or (flt["seg_prov"] != "Todos los segmentos") or (flt["id_prov"] is not None)
+    _exp_prov = any(bool(flt[k]) for k in ("tipo_prov", "seg_prov", "id_prov"))
     with st.expander("Proveedores y compras", expanded=_exp_prov, icon=":material/local_shipping:"):
         d_tp_keys = list(opciones_tipo_prov_dict.keys())
-        if st.session_state.get("dlg_tipo_prov") not in opciones_tipo_prov_dict:
-            st.session_state["dlg_tipo_prov"] = d_tp_keys[0]
-        d_tp_lbl = st.selectbox("Tipo de proveedor", options=d_tp_keys, key="dlg_tipo_prov")
-        d_tp_val = opciones_tipo_prov_dict[d_tp_lbl]
+        st.session_state["dlg_tipo_prov"] = _sanear_dlg_keys(st.session_state.get("dlg_tipo_prov", []), opciones_tipo_prov_dict)
+        d_tp_lbls = st.multiselect(
+            "Tipo de proveedor",
+            options=d_tp_keys,
+            placeholder="Todos los tipos",
+            key="dlg_tipo_prov",
+        )
+        d_tp_val = [opciones_tipo_prov_dict[k] for k in d_tp_lbls if k in opciones_tipo_prov_dict]
 
         d_sg_keys = list(opciones_seg_prov_dict.keys())
-        if st.session_state.get("dlg_seg_prov") not in opciones_seg_prov_dict:
-            st.session_state["dlg_seg_prov"] = d_sg_keys[0]
-        d_sg_lbl = st.selectbox("Segmento de proveedor", options=d_sg_keys, key="dlg_seg_prov")
-        d_sg_val = opciones_seg_prov_dict[d_sg_lbl]
+        st.session_state["dlg_seg_prov"] = _sanear_dlg_keys(st.session_state.get("dlg_seg_prov", []), opciones_seg_prov_dict)
+        d_sg_lbls = st.multiselect(
+            "Segmento de proveedor",
+            options=d_sg_keys,
+            placeholder="Todos los segmentos",
+            key="dlg_seg_prov",
+        )
+        d_sg_val = [opciones_seg_prov_dict[k] for k in d_sg_lbls if k in opciones_seg_prov_dict]
 
         d_pr_opts, _ = _opt_provs(d_tp_val, d_sg_val)
         d_pr_keys = list(d_pr_opts.keys())
-        if st.session_state.get("dlg_prov") not in d_pr_opts:
-            st.session_state["dlg_prov"] = d_pr_keys[0]
-        d_pr_lbl = st.selectbox("Proveedor / Droguería", options=d_pr_keys, key="dlg_prov")
-        d_id_pr = d_pr_opts[d_pr_lbl]
+        st.session_state["dlg_prov"] = _sanear_dlg_keys(st.session_state.get("dlg_prov", []), d_pr_opts)
+        d_pr_lbls = st.multiselect(
+            "Proveedor / Droguería",
+            options=d_pr_keys,
+            placeholder="Todos los proveedores",
+            key="dlg_prov",
+        )
+        d_id_pr = [d_pr_opts[k] for k in d_pr_lbls if k in d_pr_opts]
 
     # Grupo 4: Clientes y cuentas por cobrar
-    _exp_cli = (flt["id_cliente"] is not None)
+    _exp_cli = bool(flt["id_cliente"])
     with st.expander("Clientes y cuentas por cobrar", expanded=_exp_cli, icon=":material/group:"):
         d_cl_keys = list(clientes_opciones.keys())
-        if st.session_state.get("dlg_cliente") not in clientes_opciones:
-            st.session_state["dlg_cliente"] = d_cl_keys[0]
-        d_cl_lbl = st.selectbox("Cliente (CxC)", options=d_cl_keys, key="dlg_cliente")
-        d_id_cl = clientes_opciones[d_cl_lbl]
+        st.session_state["dlg_cliente"] = _sanear_dlg_keys(st.session_state.get("dlg_cliente", []), clientes_opciones)
+        d_cl_lbls = st.multiselect(
+            "Cliente (CxC)",
+            options=d_cl_keys,
+            placeholder="Todos los clientes",
+            key="dlg_cliente",
+        )
+        d_id_cl = [clientes_opciones[k] for k in d_cl_lbls if k in clientes_opciones]
 
     st.write("")
     c_clr, c_app = st.columns(2, gap="small")
@@ -4370,11 +4470,14 @@ def _abrir_panel_filtros():
             st.session_state["filtros_rev"] += 1
             st.rerun()
 
-# Resolver variables activas y etiquetas (100% compatibles con la lógica existente)
+# Resolver variables activas y etiquetas (multiselección en todos los filtros excepto rango de fecha)
 zona_seleccionada = flt["zona"]
-sucursal_label = _label_por_valor(opciones_sucursales, flt["id_sucursal"])
+zona_label = ", ".join(zona_seleccionada) if zona_seleccionada else "Todas las zonas"
 id_sucursal = flt["id_sucursal"]
+sucursal_labels_sel = _labels_por_valores(opciones_sucursales, id_sucursal)
+sucursal_label = ", ".join(sucursal_labels_sel) if sucursal_labels_sel else "Todas las sucursales"
 ids_sucursales_zona = df_sucursales_filtradas["id_sucursal"].tolist()
+ids_sucursales_activas = id_sucursal if id_sucursal else ids_sucursales_zona
 
 rango_fecha = flt["rango_fecha"]
 if isinstance(rango_fecha, (tuple, list)) and len(rango_fecha) == 2:
@@ -4384,50 +4487,70 @@ elif isinstance(rango_fecha, (tuple, list)) and len(rango_fecha) == 1:
 else:
     f_ini, f_fin = inicio_mes, hoy
 
-linea_label = _label_por_valor(lineas_opciones, flt["id_linea"])
 id_linea_sel = flt["id_linea"]
-sublinea_label = _label_por_valor(sublineas_opciones, flt["id_sublinea"])
+linea_labels_sel = _labels_por_valores(lineas_opciones, id_linea_sel)
+linea_label = ", ".join(linea_labels_sel) if linea_labels_sel else "Todas las líneas"
+
 id_sublinea_sel = flt["id_sublinea"]
-lab_label = _label_por_valor(labs_opciones, flt["id_lab"])
+sublinea_labels_sel = _labels_por_valores(sublineas_opciones, id_sublinea_sel)
+sublinea_label = ", ".join(sublinea_labels_sel) if sublinea_labels_sel else "Todas las sublíneas"
+
 id_lab_sel = flt["id_lab"]
-articulo_label = _label_por_valor(articulos_opciones, flt["id_articulo"])
+lab_labels_sel = _labels_por_valores(labs_opciones, id_lab_sel)
+lab_label = ", ".join(lab_labels_sel) if lab_labels_sel else "Todos los laboratorios"
+
 id_articulo_sel = flt["id_articulo"]
-tipo_prov_label = _label_por_valor(opciones_tipo_prov_dict, flt["tipo_prov"])
+articulo_labels_sel = _labels_por_valores(articulos_opciones, id_articulo_sel)
+articulo_label = ", ".join(articulo_labels_sel) if articulo_labels_sel else "Todos los artículos"
+
 tipo_prov_sel = flt["tipo_prov"]
-seg_prov_label = _label_por_valor(opciones_seg_prov_dict, flt["seg_prov"])
+tipo_prov_labels_sel = _labels_por_valores(opciones_tipo_prov_dict, tipo_prov_sel)
+tipo_prov_label = ", ".join(tipo_prov_labels_sel) if tipo_prov_labels_sel else "Todos los tipos"
+
 seg_prov_sel = flt["seg_prov"]
-prov_label = _label_por_valor(provs_opciones, flt["id_prov"])
+seg_prov_labels_sel = _labels_por_valores(opciones_seg_prov_dict, seg_prov_sel)
+seg_prov_label = ", ".join(seg_prov_labels_sel) if seg_prov_labels_sel else "Todos los segmentos"
+
 id_prov_sel = flt["id_prov"]
-cliente_label = _label_por_valor(clientes_opciones, flt["id_cliente"])
+prov_labels_sel = _labels_por_valores(provs_opciones, id_prov_sel)
+prov_label = ", ".join(prov_labels_sel) if prov_labels_sel else "Todos los proveedores"
+
 id_cliente_sel = flt["id_cliente"]
+cliente_labels_sel = _labels_por_valores(clientes_opciones, id_cliente_sel)
+cliente_label = ", ".join(cliente_labels_sel) if cliente_labels_sel else "Todos los clientes"
 
 # Conteo y lista de etiquetas activas removibles
 def _acortar(txt, n=28):
     return (txt[:n - 1] + "…") if len(txt) > n else txt
 
+def _chip_multi(pref_sing, pref_plur, labels_list, maxlen=22):
+    if len(labels_list) == 1:
+        return f"{pref_sing}: {_acortar(labels_list[0], maxlen)}"
+    return f"{pref_plur} ({len(labels_list)}): {_acortar(', '.join(labels_list), maxlen)}"
+
 chips_activos = []
-if zona_seleccionada != "Todas las zonas":
-    chips_activos.append(("zona", f"Zona: {_acortar(zona_seleccionada, 20)}"))
-if id_sucursal is not None:
-    chips_activos.append(("id_sucursal", f"Sede: {_acortar(sucursal_label, 24)}"))
+if zona_seleccionada:
+    chips_activos.append(("zona", _chip_multi("Zona", "Zonas", zona_seleccionada, 20)))
+if id_sucursal:
+    chips_activos.append(("id_sucursal", _chip_multi("Sede", "Sedes", sucursal_labels_sel, 24)))
 if (f_ini, f_fin) != (inicio_mes, hoy):
     chips_activos.append(("rango_fecha", f"Período: {f_ini:%d/%m/%y}–{f_fin:%d/%m/%y}"))
-if id_linea_sel is not None:
-    chips_activos.append(("id_linea", f"Línea: {_acortar(linea_label, 24)}"))
-if id_sublinea_sel is not None:
-    chips_activos.append(("id_sublinea", f"Sublínea: {_acortar(sublinea_label, 24)}"))
-if id_lab_sel is not None:
-    chips_activos.append(("id_lab", f"Lab.: {_acortar(lab_label, 22)}"))
-if id_articulo_sel is not None:
-    chips_activos.append(("id_articulo", f"Art.: {_acortar(articulo_label, 24)}"))
-if tipo_prov_sel != "Todos los tipos":
-    chips_activos.append(("tipo_prov", f"Tipo prov.: {tipo_prov_sel}"))
-if seg_prov_sel != "Todos los segmentos":
-    chips_activos.append(("seg_prov", f"Seg. prov.: {seg_prov_sel}"))
-if id_prov_sel is not None:
-    chips_activos.append(("id_prov", f"Prov.: {_acortar(prov_label, 24)}"))
-if id_cliente_sel is not None:
-    chips_activos.append(("id_cliente", f"Cliente: {_acortar(cliente_label, 22)}"))
+if id_linea_sel:
+    chips_activos.append(("id_linea", _chip_multi("Línea", "Líneas", linea_labels_sel, 24)))
+if id_sublinea_sel:
+    chips_activos.append(("id_sublinea", _chip_multi("Sublínea", "Sublíneas", sublinea_labels_sel, 24)))
+if id_lab_sel:
+    chips_activos.append(("id_lab", _chip_multi("Lab.", "Labs.", lab_labels_sel, 22)))
+if id_articulo_sel:
+    chips_activos.append(("id_articulo", _chip_multi("Art.", "Arts.", articulo_labels_sel, 24)))
+if tipo_prov_sel:
+    chips_activos.append(("tipo_prov", _chip_multi("Tipo prov.", "Tipos prov.", tipo_prov_sel, 22)))
+if seg_prov_sel:
+    chips_activos.append(("seg_prov", _chip_multi("Seg. prov.", "Segs. prov.", seg_prov_sel, 22)))
+if id_prov_sel:
+    chips_activos.append(("id_prov", _chip_multi("Prov.", "Provs.", prov_labels_sel, 24)))
+if id_cliente_sel:
+    chips_activos.append(("id_cliente", _chip_multi("Cliente", "Clientes", cliente_labels_sel, 22)))
 
 n_filtros_avanzados = sum(1 for k, _ in chips_activos if k not in ("zona", "id_sucursal", "rango_fecha"))
 n_filtros_activos = len(chips_activos)
@@ -4439,20 +4562,22 @@ if modulo_activo != "configuracion":
         with st.container(key="mv_filterbar"):
             _cf1, _cf2, _cf3, _cf4 = st.columns([1.25, 1.85, 1.45, 1.05], vertical_alignment="bottom", gap="small")
             with _cf1:
-                st.selectbox(
+                st.multiselect(
                     "Zona geográfica",
                     options=zonas_opciones,
-                    index=zonas_opciones.index(zona_seleccionada),
+                    default=list(zona_seleccionada),
+                    placeholder="Todas las zonas",
                     key=f"bar_zona_{_rev}",
                     on_change=_sync_bar_zona,
                     args=(_rev,),
                 )
             with _cf2:
                 _suc_keys = list(opciones_sucursales.keys())
-                st.selectbox(
+                st.multiselect(
                     "Sede",
                     options=_suc_keys,
-                    index=_suc_keys.index(sucursal_label) if sucursal_label in _suc_keys else 0,
+                    default=[k for k in sucursal_labels_sel if k in _suc_keys],
+                    placeholder="Todas las sucursales de la zona" if zona_seleccionada else "Todas las sucursales",
                     key=f"bar_sede_{_rev}",
                     on_change=_sync_bar_sede,
                     args=(_rev, opciones_sucursales),
@@ -4477,17 +4602,17 @@ if modulo_activo != "configuracion":
                     help="Abrir filtros avanzados por producto, proveedor y cliente",
                 ):
                     # Sembrar borrador del panel con los filtros actuales
-                    st.session_state["dlg_zona"] = zona_seleccionada
-                    st.session_state["dlg_sede"] = sucursal_label
+                    st.session_state["dlg_zona"] = list(zona_seleccionada)
+                    st.session_state["dlg_sede"] = list(sucursal_labels_sel)
                     st.session_state["dlg_fecha"] = (f_ini, f_fin)
-                    st.session_state["dlg_linea"] = linea_label
-                    st.session_state["dlg_sublinea"] = sublinea_label
-                    st.session_state["dlg_lab"] = lab_label
-                    st.session_state["dlg_articulo"] = articulo_label
-                    st.session_state["dlg_tipo_prov"] = tipo_prov_label
-                    st.session_state["dlg_seg_prov"] = seg_prov_label
-                    st.session_state["dlg_prov"] = prov_label
-                    st.session_state["dlg_cliente"] = cliente_label
+                    st.session_state["dlg_linea"] = list(linea_labels_sel)
+                    st.session_state["dlg_sublinea"] = list(sublinea_labels_sel)
+                    st.session_state["dlg_lab"] = list(lab_labels_sel)
+                    st.session_state["dlg_articulo"] = list(articulo_labels_sel)
+                    st.session_state["dlg_tipo_prov"] = list(tipo_prov_labels_sel)
+                    st.session_state["dlg_seg_prov"] = list(seg_prov_labels_sel)
+                    st.session_state["dlg_prov"] = list(prov_labels_sel)
+                    st.session_state["dlg_cliente"] = list(cliente_labels_sel)
                     _abrir_panel_filtros()
 
         if chips_activos:
@@ -4513,31 +4638,28 @@ if modulo_activo != "configuracion":
 # =========================================================================
 # FILTRADO DE DATOS (SIMULACIÓN / MYSQL)
 # =========================================================================
-filtro_linea_activo = (id_linea_sel is not None)
-filtro_sublinea_activo = (id_sublinea_sel is not None)
-filtro_lab_activo = (id_lab_sel is not None)
-filtro_articulo_activo = (id_articulo_sel is not None)
-filtro_prov_activo = (id_prov_sel is not None)
-filtro_tipo_prov_activo = (tipo_prov_sel != "Todos los tipos")
-filtro_seg_prov_activo = (seg_prov_sel != "Todos los segmentos")
-filtro_cliente_activo = (id_cliente_sel is not None)
+filtro_linea_activo = bool(id_linea_sel)
+filtro_sublinea_activo = bool(id_sublinea_sel)
+filtro_lab_activo = bool(id_lab_sel)
+filtro_articulo_activo = bool(id_articulo_sel)
+filtro_prov_activo = bool(id_prov_sel)
+filtro_tipo_prov_activo = bool(tipo_prov_sel)
+filtro_seg_prov_activo = bool(seg_prov_sel)
+filtro_cliente_activo = bool(id_cliente_sel)
 
 if modo_datos == "Simulación (Datos de Prueba)":
     # 1. Ventas por Producto
     df_v_prod = datos["ventas_producto"].merge(datos["productos"], on="id_producto")
     df_v_prod = df_v_prod[(df_v_prod["fecha"] >= f_ini) & (df_v_prod["fecha"] <= f_fin)]
-    if id_sucursal:
-        df_v_prod = df_v_prod[df_v_prod["id_sucursal"] == id_sucursal]
-    else:
-        df_v_prod = df_v_prod[df_v_prod["id_sucursal"].isin(ids_sucursales_zona)]
+    df_v_prod = df_v_prod[df_v_prod["id_sucursal"].isin(ids_sucursales_activas)]
     if filtro_linea_activo:
-        df_v_prod = df_v_prod[df_v_prod["id_linea"] == id_linea_sel]
+        df_v_prod = df_v_prod[df_v_prod["id_linea"].isin(id_linea_sel)]
     if filtro_sublinea_activo:
-        df_v_prod = df_v_prod[df_v_prod["id_sublinea"] == id_sublinea_sel]
+        df_v_prod = df_v_prod[df_v_prod["id_sublinea"].isin(id_sublinea_sel)]
     if filtro_lab_activo:
-        df_v_prod = df_v_prod[df_v_prod["id_laboratorio"] == id_lab_sel]
+        df_v_prod = df_v_prod[df_v_prod["id_laboratorio"].isin(id_lab_sel)]
     if filtro_articulo_activo:
-        df_v_prod = df_v_prod[df_v_prod["id_producto"] == id_articulo_sel]
+        df_v_prod = df_v_prod[df_v_prod["id_producto"].isin(id_articulo_sel)]
 
     # 2. Ventas Diarias Globales
     if filtro_linea_activo or filtro_sublinea_activo or filtro_lab_activo or filtro_articulo_activo:
@@ -4554,32 +4676,26 @@ if modo_datos == "Simulación (Datos de Prueba)":
     else:
         df_v_dia = datos["ventas_diarias"]
         df_v_dia = df_v_dia[(df_v_dia["fecha"] >= f_ini) & (df_v_dia["fecha"] <= f_fin)]
-        if id_sucursal:
-            df_v_dia = df_v_dia[df_v_dia["id_sucursal"] == id_sucursal]
-        else:
-            df_v_dia = df_v_dia[df_v_dia["id_sucursal"].isin(ids_sucursales_zona)]
+        df_v_dia = df_v_dia[df_v_dia["id_sucursal"].isin(ids_sucursales_activas)]
 
     # 3. Compras por Producto y Proveedor
     df_comp = datos["compras"].merge(datos["productos"], on="id_producto").merge(datos["proveedores"], on="id_proveedor")
     df_comp = df_comp[(df_comp["fecha"] >= f_ini) & (df_comp["fecha"] <= f_fin)]
-    if id_sucursal:
-        df_comp = df_comp[df_comp["id_sucursal"] == id_sucursal]
-    else:
-        df_comp = df_comp[df_comp["id_sucursal"].isin(ids_sucursales_zona)]
+    df_comp = df_comp[df_comp["id_sucursal"].isin(ids_sucursales_activas)]
     if filtro_linea_activo:
-        df_comp = df_comp[df_comp["id_linea"] == id_linea_sel]
+        df_comp = df_comp[df_comp["id_linea"].isin(id_linea_sel)]
     if filtro_sublinea_activo:
-        df_comp = df_comp[df_comp["id_sublinea"] == id_sublinea_sel]
+        df_comp = df_comp[df_comp["id_sublinea"].isin(id_sublinea_sel)]
     if filtro_lab_activo:
-        df_comp = df_comp[df_comp["id_laboratorio"] == id_lab_sel]
+        df_comp = df_comp[df_comp["id_laboratorio"].isin(id_lab_sel)]
     if filtro_articulo_activo:
-        df_comp = df_comp[df_comp["id_producto"] == id_articulo_sel]
+        df_comp = df_comp[df_comp["id_producto"].isin(id_articulo_sel)]
     if filtro_tipo_prov_activo:
-        df_comp = df_comp[df_comp["tipo_proveedor"].astype(str).str.upper() == tipo_prov_sel]
+        df_comp = df_comp[df_comp["tipo_proveedor"].astype(str).str.upper().isin(tipo_prov_sel)]
     if filtro_seg_prov_activo:
-        df_comp = df_comp[df_comp["segmento"].astype(str).str.upper() == seg_prov_sel]
+        df_comp = df_comp[df_comp["segmento"].astype(str).str.upper().isin(seg_prov_sel)]
     if filtro_prov_activo:
-        df_comp = df_comp[df_comp["id_proveedor"] == id_prov_sel]
+        df_comp = df_comp[df_comp["id_proveedor"].isin(id_prov_sel)]
 
     # Compras Diarias Globales
     if filtro_linea_activo or filtro_sublinea_activo or filtro_lab_activo or filtro_articulo_activo or filtro_prov_activo or filtro_tipo_prov_activo or filtro_seg_prov_activo:
@@ -4596,99 +4712,79 @@ if modo_datos == "Simulación (Datos de Prueba)":
     else:
         df_c_dia = datos["compras_diarias"]
         df_c_dia = df_c_dia[(df_c_dia["fecha"] >= f_ini) & (df_c_dia["fecha"] <= f_fin)]
-        if id_sucursal:
-            df_c_dia = df_c_dia[df_c_dia["id_sucursal"] == id_sucursal]
-        else:
-            df_c_dia = df_c_dia[df_c_dia["id_sucursal"].isin(ids_sucursales_zona)]
+        df_c_dia = df_c_dia[df_c_dia["id_sucursal"].isin(ids_sucursales_activas)]
 
-    # 4. Inventario
+    # 4. Inventario (stock_minimo calculado dinámicamente: frecuencia * dias_stock_cfg)
     df_inv = datos["inventario"].merge(datos["productos"], on="id_producto").merge(datos["sucursales"], on="id_sucursal")
-    if id_sucursal:
-        df_inv = df_inv[df_inv["id_sucursal"] == id_sucursal]
+    if "frecuencia" not in df_inv.columns:
+        df_inv["frecuencia"] = pd.to_numeric(df_inv.get("stock_minimo", 0), errors="coerce").fillna(0.0) / 15.0
     else:
-        df_inv = df_inv[df_inv["id_sucursal"].isin(ids_sucursales_zona)]
+        df_inv["frecuencia"] = pd.to_numeric(df_inv["frecuencia"], errors="coerce").fillna(0.0)
+    df_inv["stock_minimo"] = (df_inv["frecuencia"] * dias_stock_cfg).round(0).astype(int)
+    df_inv = df_inv[df_inv["id_sucursal"].isin(ids_sucursales_activas)]
     if filtro_linea_activo:
-        df_inv = df_inv[df_inv["id_linea"] == id_linea_sel]
+        df_inv = df_inv[df_inv["id_linea"].isin(id_linea_sel)]
     if filtro_sublinea_activo:
-        df_inv = df_inv[df_inv["id_sublinea"] == id_sublinea_sel]
+        df_inv = df_inv[df_inv["id_sublinea"].isin(id_sublinea_sel)]
     if filtro_lab_activo:
-        df_inv = df_inv[df_inv["id_laboratorio"] == id_lab_sel]
+        df_inv = df_inv[df_inv["id_laboratorio"].isin(id_lab_sel)]
     if filtro_articulo_activo:
-        df_inv = df_inv[df_inv["id_producto"] == id_articulo_sel]
+        df_inv = df_inv[df_inv["id_producto"].isin(id_articulo_sel)]
 
     # Histórico de Inventario Mensual
     df_inv_mes = datos["inventario_mensual"].merge(datos["sucursales"], on="id_sucursal")
-    if id_sucursal:
-        df_inv_mes = df_inv_mes[df_inv_mes["id_sucursal"] == id_sucursal]
-    else:
-        df_inv_mes = df_inv_mes[df_inv_mes["id_sucursal"].isin(ids_sucursales_zona)]
+    df_inv_mes = df_inv_mes[df_inv_mes["id_sucursal"].isin(ids_sucursales_activas)]
 
     # 5. Vendedores
     df_vend = datos["vendedores"][(datos["vendedores"]["fecha"] >= f_ini) & (datos["vendedores"]["fecha"] <= f_fin)]
-    if id_sucursal:
-        df_vend = df_vend[df_vend["id_sucursal"] == id_sucursal]
-    else:
-        df_vend = df_vend[df_vend["id_sucursal"].isin(ids_sucursales_zona)]
+    df_vend = df_vend[df_vend["id_sucursal"].isin(ids_sucursales_activas)]
 
     # 6. Formas de Pago
     df_pagos = datos["formas_pago"][(datos["formas_pago"]["fecha"] >= f_ini) & (datos["formas_pago"]["fecha"] <= f_fin)]
-    if id_sucursal:
-        df_pagos = df_pagos[df_pagos["id_sucursal"] == id_sucursal]
-    else:
-        df_pagos = df_pagos[df_pagos["id_sucursal"].isin(ids_sucursales_zona)]
+    df_pagos = df_pagos[df_pagos["id_sucursal"].isin(ids_sucursales_activas)]
 
     # 7. Bancos y Cajas
     df_bancos = datos["bancos"]
-    if id_sucursal:
-        df_bancos = df_bancos[df_bancos["id_sucursal"] == id_sucursal]
-    else:
-        df_bancos = df_bancos[df_bancos["id_sucursal"].isin(ids_sucursales_zona)]
+    df_bancos = df_bancos[df_bancos["id_sucursal"].isin(ids_sucursales_activas)]
 
     df_cajas = datos["cajas"]
-    if id_sucursal:
-        df_cajas = df_cajas[df_cajas["id_sucursal"] == id_sucursal]
-    else:
-        df_cajas = df_cajas[df_cajas["id_sucursal"].isin(ids_sucursales_zona)]
+    df_cajas = df_cajas[df_cajas["id_sucursal"].isin(ids_sucursales_activas)]
 
     # 8. CxC y CxP
     df_cxc = datos["cxc"].merge(datos["clientes"], on="id_cliente")
-    if id_sucursal:
-        df_cxc = df_cxc[df_cxc["id_sucursal"] == id_sucursal]
-    else:
-        df_cxc = df_cxc[df_cxc["id_sucursal"].isin(ids_sucursales_zona)]
+    df_cxc = df_cxc[df_cxc["id_sucursal"].isin(ids_sucursales_activas)]
     if filtro_cliente_activo:
-        df_cxc = df_cxc[df_cxc["id_cliente"] == id_cliente_sel]
+        df_cxc = df_cxc[df_cxc["id_cliente"].isin(id_cliente_sel)]
 
     df_cxp = datos["cxp"].merge(datos["proveedores"], on="id_proveedor")
-    if id_sucursal:
-        df_cxp = df_cxp[df_cxp["id_sucursal"] == id_sucursal]
-    else:
-        df_cxp = df_cxp[df_cxp["id_sucursal"].isin(ids_sucursales_zona)]
+    df_cxp = df_cxp[df_cxp["id_sucursal"].isin(ids_sucursales_activas)]
     if filtro_prov_activo:
-        df_cxp = df_cxp[df_cxp["id_proveedor"] == id_prov_sel]
+        df_cxp = df_cxp[df_cxp["id_proveedor"].isin(id_prov_sel)]
 
     # 9. Egresos Diarios por Cuenta de Ingreso/Egreso (Caja y Bancos, sin cuenta IV)
     df_egresos = datos["egresos"].merge(datos["cuentas_ingr_egr"], on="id_cuenta_ingr_egr")
     df_egresos = df_egresos[(df_egresos["fecha"] >= f_ini) & (df_egresos["fecha"] <= f_fin)]
     df_egresos = df_egresos[df_egresos["codigo_cuenta"].astype(str).str.strip().str.upper() != "IV"]
-    if id_sucursal:
-        df_egresos = df_egresos[df_egresos["id_sucursal"] == id_sucursal]
-    else:
-        df_egresos = df_egresos[df_egresos["id_sucursal"].isin(ids_sucursales_zona)]
+    df_egresos = df_egresos[df_egresos["id_sucursal"].isin(ids_sucursales_activas)]
 
 else:
     # MODO CONEXIÓN MYSQL EN VIVO
     engine = get_db_engine()
     with engine.connect() as conn:
-        # Construcción de cláusula de sucursales
-        if id_sucursal:
-            cond_suc = f"= {id_sucursal}"
-        else:
-            suc_str = ",".join(map(str, ids_sucursales_zona)) if ids_sucursales_zona else "0"
-            cond_suc = f"IN ({suc_str})"
+        # Construcción de cláusulas SQL (multiselección IN (...))
+        cond_suc = _sql_in_int(ids_sucursales_activas) if ids_sucursales_activas else "IN (0)"
 
         f_ini_str = str(f_ini)
         f_fin_str = str(f_fin)
+
+        cond_linea_sql = _sql_in_int(id_linea_sel) if filtro_linea_activo else ""
+        cond_sublinea_sql = _sql_in_int(id_sublinea_sel) if filtro_sublinea_activo else ""
+        cond_lab_sql = _sql_in_int(id_lab_sel) if filtro_lab_activo else ""
+        cond_art_sql = _sql_in_int(id_articulo_sel) if filtro_articulo_activo else ""
+        cond_tipo_prov_sql = _sql_in_str(tipo_prov_sel) if filtro_tipo_prov_activo else ""
+        cond_seg_prov_sql = _sql_in_str(seg_prov_sel) if filtro_seg_prov_activo else ""
+        cond_prov_sql = _sql_in_int(id_prov_sel) if filtro_prov_activo else ""
+        cond_cli_sql = _sql_in_int(id_cliente_sel) if filtro_cliente_activo else ""
 
         # 1. Ventas por Producto
         q_v_prod = f"""
@@ -4708,13 +4804,13 @@ else:
               AND vp.fecha BETWEEN '{f_ini_str}' AND '{f_fin_str}'
         """
         if filtro_linea_activo:
-            q_v_prod += f" AND p.id_linea = {id_linea_sel}"
+            q_v_prod += f" AND p.id_linea {cond_linea_sql}"
         if filtro_sublinea_activo:
-            q_v_prod += f" AND p.id_sublinea = {id_sublinea_sel}"
+            q_v_prod += f" AND p.id_sublinea {cond_sublinea_sql}"
         if filtro_lab_activo:
-            q_v_prod += f" AND p.id_laboratorio = {id_lab_sel}"
+            q_v_prod += f" AND p.id_laboratorio {cond_lab_sql}"
         if filtro_articulo_activo:
-            q_v_prod += f" AND p.id_producto = {id_articulo_sel}"
+            q_v_prod += f" AND p.id_producto {cond_art_sql}"
 
         df_v_prod = pd.read_sql(text(q_v_prod), conn)
 
@@ -4772,19 +4868,19 @@ else:
               AND cp.fecha BETWEEN '{f_ini_str}' AND '{f_fin_str}'
         """
         if filtro_linea_activo:
-            q_comp += f" AND p.id_linea = {id_linea_sel}"
+            q_comp += f" AND p.id_linea {cond_linea_sql}"
         if filtro_sublinea_activo:
-            q_comp += f" AND p.id_sublinea = {id_sublinea_sel}"
+            q_comp += f" AND p.id_sublinea {cond_sublinea_sql}"
         if filtro_lab_activo:
-            q_comp += f" AND p.id_laboratorio = {id_lab_sel}"
+            q_comp += f" AND p.id_laboratorio {cond_lab_sql}"
         if filtro_articulo_activo:
-            q_comp += f" AND p.id_producto = {id_articulo_sel}"
+            q_comp += f" AND p.id_producto {cond_art_sql}"
         if filtro_tipo_prov_activo:
-            q_comp += f" AND UPPER(pr.tipo_proveedor) = '{tipo_prov_sel}'"
+            q_comp += f" AND UPPER(pr.tipo_proveedor) {cond_tipo_prov_sql}"
         if filtro_seg_prov_activo:
-            q_comp += f" AND UPPER(pr.segmento) = '{seg_prov_sel}'"
+            q_comp += f" AND UPPER(pr.segmento) {cond_seg_prov_sql}"
         if filtro_prov_activo:
-            q_comp += f" AND cp.id_proveedor = {id_prov_sel}"
+            q_comp += f" AND cp.id_proveedor {cond_prov_sql}"
 
         df_comp = pd.read_sql(text(q_comp), conn)
 
@@ -4826,9 +4922,9 @@ else:
                 else:
                     df_c_dia = pd.DataFrame(columns=["fecha", "total_comprado", "unidades_compradas", "numero_facturas_compra", "compras_contado", "compras_credito"])
 
-        # 4. Inventario
+        # 4. Inventario (stock_minimo calculado dinámicamente: frecuencia * dias_stock_cfg)
         q_inv = f"""
-            SELECT inv.id_inventario, inv.id_sucursal, inv.id_producto, inv.stock_actual, inv.stock_minimo,
+            SELECT inv.id_inventario, inv.id_sucursal, inv.id_producto, inv.stock_actual, inv.frecuencia,
                    inv.costo_unitario, inv.precio_unitario, inv.valor_total_inventario, inv.valor_venta_inventario,
                    s.codigo_sucursal, s.nombre, s.ciudad, s.zona,
                    p.codigo_articulo, p.codigo_barras, p.nombre_producto,
@@ -4846,15 +4942,22 @@ else:
             WHERE inv.id_sucursal {cond_suc}
         """
         if filtro_linea_activo:
-            q_inv += f" AND p.id_linea = {id_linea_sel}"
+            q_inv += f" AND p.id_linea {cond_linea_sql}"
         if filtro_sublinea_activo:
-            q_inv += f" AND p.id_sublinea = {id_sublinea_sel}"
+            q_inv += f" AND p.id_sublinea {cond_sublinea_sql}"
         if filtro_lab_activo:
-            q_inv += f" AND p.id_laboratorio = {id_lab_sel}"
+            q_inv += f" AND p.id_laboratorio {cond_lab_sql}"
         if filtro_articulo_activo:
-            q_inv += f" AND p.id_producto = {id_articulo_sel}"
+            q_inv += f" AND p.id_producto {cond_art_sql}"
 
-        df_inv = pd.read_sql(text(q_inv), conn)
+        try:
+            df_inv = pd.read_sql(text(q_inv), conn)
+            df_inv["frecuencia"] = pd.to_numeric(df_inv["frecuencia"], errors="coerce").fillna(0.0)
+        except Exception:
+            q_inv_legacy = q_inv.replace("inv.frecuencia", "inv.stock_minimo")
+            df_inv = pd.read_sql(text(q_inv_legacy), conn)
+            df_inv["frecuencia"] = pd.to_numeric(df_inv["stock_minimo"], errors="coerce").fillna(0.0) / 15.0
+        df_inv["stock_minimo"] = (df_inv["frecuencia"] * dias_stock_cfg).round(0).astype(int)
 
         # Histórico de Inventario Mensual
         try:
@@ -4920,7 +5023,7 @@ else:
             WHERE cxc.id_sucursal {cond_suc}
         """
         if filtro_cliente_activo:
-            q_cxc += f" AND cxc.id_cliente = {id_cliente_sel}"
+            q_cxc += f" AND cxc.id_cliente {cond_cli_sql}"
         df_cxc = pd.read_sql(text(q_cxc), conn)
 
         q_cxp = f"""
@@ -4937,7 +5040,7 @@ else:
             WHERE cxp.id_sucursal {cond_suc}
         """
         if filtro_prov_activo:
-            q_cxp += f" AND cxp.id_proveedor = {id_prov_sel}"
+            q_cxp += f" AND cxp.id_proveedor {cond_prov_sql}"
         try:
             df_cxp = pd.read_sql(text(q_cxp), conn)
         except Exception:
@@ -4966,10 +5069,10 @@ else:
 # =========================================================================
 # ENCABEZADO SUPERIOR: CLIENTE CONECTADO, ESTADO DE CONEXIÓN Y ACTUALIZACIÓN
 # =========================================================================
-if id_sucursal is not None:
-    _sede_txt = sucursal_label
-elif zona_seleccionada != "Todas las zonas":
-    _sede_txt = f"Todas las sedes · {zona_seleccionada}"
+if id_sucursal:
+    _sede_txt = sucursal_labels_sel[0] if len(sucursal_labels_sel) == 1 else f"{len(sucursal_labels_sel)} sedes seleccionadas"
+elif zona_seleccionada:
+    _sede_txt = f"Todas las sedes · {_acortar(zona_label, 28)}"
 else:
     _sede_txt = "Todas las sedes"
 
@@ -5231,17 +5334,19 @@ if modulo_activo == "resumen":
 if modulo_activo == "ventas":
     filtro_msg = []
     if filtro_linea_activo:
-        filtro_msg.append(f"Línea: **{linea_label}**")
+        filtro_msg.append(f"{'Líneas' if len(id_linea_sel) > 1 else 'Línea'}: **{linea_label}**")
     if filtro_sublinea_activo:
-        filtro_msg.append(f"Sublínea: **{sublinea_label}**")
+        filtro_msg.append(f"{'Sublíneas' if len(id_sublinea_sel) > 1 else 'Sublínea'}: **{sublinea_label}**")
     if filtro_lab_activo:
-        filtro_msg.append(f"Laboratorio: **{lab_label}**")
+        filtro_msg.append(f"{'Laboratorios' if len(id_lab_sel) > 1 else 'Laboratorio'}: **{lab_label}**")
+    if filtro_articulo_activo:
+        filtro_msg.append(f"{'Artículos' if len(id_articulo_sel) > 1 else 'Artículo'}: **{articulo_label}**")
     if filtro_msg:
         st.info(f"Filtrando ventas por: {' | '.join(filtro_msg)}")
 
     st.subheader("Resumen Comercial de Ventas")
 
-    tot_facturado = df_v_prod["total_venta_monto"].sum() if (filtro_linea_activo or filtro_sublinea_activo or filtro_lab_activo) else (df_v_dia["total_facturado"].sum() if not df_v_dia.empty else 0)
+    tot_facturado = df_v_prod["total_venta_monto"].sum() if (filtro_linea_activo or filtro_sublinea_activo or filtro_lab_activo or filtro_articulo_activo) else (df_v_dia["total_facturado"].sum() if not df_v_dia.empty else 0)
     tot_contado = df_v_dia["ventas_contado"].sum() if "ventas_contado" in df_v_dia and not df_v_dia.empty else 0
     tot_credito = df_v_dia["ventas_credito"].sum() if "ventas_credito" in df_v_dia and not df_v_dia.empty else 0
     tot_cashea  = df_v_dia["ventas_cashea"].sum() if "ventas_cashea" in df_v_dia and not df_v_dia.empty else 0
@@ -5571,7 +5676,7 @@ if modulo_activo == "ventas":
                         "numero_operaciones": st.column_config.NumberColumn("Tickets", format="%d"),
                         "unidades_vendidas": st.column_config.NumberColumn("Unidades", format="%d")
                     }
-                , key="tbl_01", title=f"Desglose {'Diario' if vista_diaria else 'Mensual'}")
+                , key="tbl_01", title=f"Desglose {'Diario' if vista_diaria else 'Mensual'}", page_size=10)
     else:
         st.warning("No hay registros de ventas para esta selección.")
 
@@ -5794,10 +5899,7 @@ if modulo_activo == "ventas":
     # Tabla Detallada de Todos los Artículos Vendidos
     st.markdown("#### Detalle Completo de Artículos Vendidos")
     if not df_v_prod.empty:
-        cols_art_v = ["codigo_articulo", "codigo_barras", "nombre_producto", "descripcion_linea"]
-        if "descripcion_sublinea" in df_v_prod.columns:
-            cols_art_v.append("descripcion_sublinea")
-        cols_art_v.append("nombre_laboratorio")
+        cols_art_v = ["codigo_articulo", "codigo_barras", "nombre_producto", "descripcion_linea", "nombre_laboratorio"]
 
         df_detalle_art = df_v_prod.groupby(cols_art_v).agg(
             unidades_vendidas=("unidades_vendidas", "sum"),
@@ -5848,10 +5950,11 @@ if modulo_activo == "ventas":
         df_detalle_art["imagen"] = df_detalle_art["codigo_barras"].apply(obtener_img_articulo)
 
         # Reordenar columnas para que la imagen aparezca al inicio
-        cols_ordenadas = ["imagen", "codigo_articulo", "codigo_barras", "nombre_producto", "descripcion_linea"]
-        if "descripcion_sublinea" in df_detalle_art.columns:
-            cols_ordenadas.append("descripcion_sublinea")
-        cols_ordenadas.extend(["nombre_laboratorio", "unidades_vendidas", "precio_promedio", "total_venta_monto"])
+        cols_ordenadas = [
+            "imagen", "codigo_articulo", "codigo_barras", "nombre_producto",
+            "descripcion_linea", "nombre_laboratorio", "unidades_vendidas",
+            "precio_promedio", "total_venta_monto"
+        ]
         df_detalle_art = df_detalle_art[cols_ordenadas]
 
         cfg_art_v = {
@@ -5869,8 +5972,6 @@ if modulo_activo == "ventas":
             "precio_promedio": st.column_config.NumberColumn("Precio Prom. ($)", format="$%.2f"),
             "total_venta_monto": st.column_config.NumberColumn("Total Facturado ($)", format="$%.2f")
         }
-        if "descripcion_sublinea" in df_v_prod.columns:
-            cfg_art_v["descripcion_sublinea"] = "Sublínea"
 
         MivoDataTable(
             df_detalle_art,
@@ -5977,17 +6078,19 @@ if modulo_activo == "ventas":
 elif modulo_activo == "compras":
     msg_comp = []
     if filtro_tipo_prov_activo:
-        msg_comp.append(f"Tipo Prov: **{tipo_prov_sel}**")
+        msg_comp.append(f"{'Tipos Prov' if len(tipo_prov_sel) > 1 else 'Tipo Prov'}: **{', '.join(tipo_prov_sel)}**")
     if filtro_seg_prov_activo:
-        msg_comp.append(f"Segmento: **{seg_prov_sel}**")
+        msg_comp.append(f"{'Segmentos' if len(seg_prov_sel) > 1 else 'Segmento'}: **{', '.join(seg_prov_sel)}**")
     if filtro_prov_activo:
-        msg_comp.append(f"Proveedor: **{prov_label}**")
+        msg_comp.append(f"{'Proveedores' if len(id_prov_sel) > 1 else 'Proveedor'}: **{prov_label}**")
     if filtro_lab_activo:
-        msg_comp.append(f"Laboratorio: **{lab_label}**")
+        msg_comp.append(f"{'Laboratorios' if len(id_lab_sel) > 1 else 'Laboratorio'}: **{lab_label}**")
     if filtro_linea_activo:
-        msg_comp.append(f"Línea: **{linea_label}**")
+        msg_comp.append(f"{'Líneas' if len(id_linea_sel) > 1 else 'Línea'}: **{linea_label}**")
     if filtro_sublinea_activo:
-        msg_comp.append(f"Sublínea: **{sublinea_label}**")
+        msg_comp.append(f"{'Sublíneas' if len(id_sublinea_sel) > 1 else 'Sublínea'}: **{sublinea_label}**")
+    if filtro_articulo_activo:
+        msg_comp.append(f"{'Artículos' if len(id_articulo_sel) > 1 else 'Artículo'}: **{articulo_label}**")
     if msg_comp:
         st.info(f"Compras filtradas por: {' | '.join(msg_comp)}")
 
@@ -7227,8 +7330,11 @@ elif modulo_activo == "inventario":
                 "costo_unitario": st.column_config.NumberColumn("Costo Unit.", format="$%.2f"),
                 "valor_total_inventario": st.column_config.NumberColumn("Valor Actual ($)", format="$%.2f"),
                 "faltante": st.column_config.NumberColumn("Faltante Sugerido", format="%d")
-            }
-        , key="tbl_18", title="Reposición Inmediata: Productos Bajo Stock Mínimo")
+            },
+            key="tbl_18",
+            title="Reposición Inmediata: Productos Bajo Stock Mínimo",
+            subtitle=f"Stock mínimo dinámico = Frecuencia diaria × {dias_stock_cfg} días de stock",
+        )
     else:
         st.success("Todo el inventario está por encima del stock mínimo.")
 
@@ -8320,5 +8426,39 @@ elif modulo_activo == "configuracion":
                 f'<div class="mv-cfg-kv"><span class="mv-cfg-k">Reciclaje de conexiones (pool_recycle)</span><span class="mv-cfg-v">240 s</span></div>'
                 f'<div class="mv-cfg-kv"><span class="mv-cfg-k">Tamaño de pool / overflow</span><span class="mv-cfg-v">5 / 5</span></div>'
                 f'<div class="mv-cfg-kv"><span class="mv-cfg-k">Timeouts (conexión / lectura)</span><span class="mv-cfg-v">15 s / 120 s</span></div>',
+                unsafe_allow_html=True,
+            )
+
+    st.write("")
+
+    def _cambiar_dias_stock():
+        val_ds = st.session_state.get("_widget_dias_stock", 15)
+        try:
+            st.session_state["dias_stock"] = max(1, min(180, int(val_ds)))
+        except Exception:
+            st.session_state["dias_stock"] = 15
+
+    with st.container(border=True):
+        st.markdown("#### Parámetros operativos de inventario")
+        st.caption(
+            "Define la cobertura objetivo utilizada para calcular dinámicamente el **Stock Mínimo** de cada artículo "
+            "en Inventario e Inteligencia IA (`Stock Mínimo = Frecuencia diaria × Días de stock`)."
+        )
+        c_ds1, c_ds2 = st.columns([1, 2], vertical_alignment="center", gap="medium")
+        with c_ds1:
+            st.number_input(
+                "Días de stock",
+                min_value=1,
+                max_value=180,
+                step=1,
+                value=dias_stock_cfg,
+                key="_widget_dias_stock",
+                on_change=_cambiar_dias_stock,
+                help="Cantidad de días de cobertura multiplicada por la frecuencia diaria de venta de cada artículo.",
+            )
+        with c_ds2:
+            st.markdown(
+                f'<div class="mv-cfg-kv"><span class="mv-cfg-k">Fórmula activa</span>'
+                f'<span class="mv-cfg-v">Stock Mínimo = Frecuencia × {dias_stock_cfg} días</span></div>',
                 unsafe_allow_html=True,
             )

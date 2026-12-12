@@ -153,19 +153,19 @@ INSERT INTO kpi_ventas_diarias (id_sucursal, fecha, total_facturado, ventas_cont
 (5, CURDATE(), 2300.00, 1840.00, 460.00, 75, 60, 15)
 ON DUPLICATE KEY UPDATE total_facturado=VALUES(total_facturado), numero_operaciones=VALUES(numero_operaciones);
 
--- 12. Inventario por Sucursal (Con PVP y Costo)
-INSERT INTO kpi_inventario_sucursal (id_sucursal, id_producto, stock_actual, stock_minimo, costo_unitario, precio_unitario) VALUES
-(1, 1, 5, 25, 8.50, 12.75),
-(1, 2, 0, 30, 4.20, 6.30),
-(1, 3, 40, 20, 12.00, 18.00),
-(1, 4, 8, 20, 3.80, 5.70),
-(1, 5, 65, 30, 2.10, 3.15),
-(1, 6, 14, 15, 5.60, 8.40),
-(1, 7, 22, 10, 4.50, 6.75),
-(2, 1, 0, 15, 8.50, 12.75),
-(2, 2, 12, 20, 4.20, 6.30),
-(2, 6, 2, 25, 5.60, 8.40)
-ON DUPLICATE KEY UPDATE stock_actual=VALUES(stock_actual), costo_unitario=VALUES(costo_unitario), precio_unitario=VALUES(precio_unitario);
+-- 12. Inventario por Sucursal (Con Frecuencia diaria, PVP y Costo)
+INSERT INTO kpi_inventario_sucursal (id_sucursal, id_producto, stock_actual, frecuencia, costo_unitario, precio_unitario) VALUES
+(1, 1, 5, 1.6700, 8.50, 12.75),
+(1, 2, 0, 2.0000, 4.20, 6.30),
+(1, 3, 40, 1.3300, 12.00, 18.00),
+(1, 4, 8, 1.3300, 3.80, 5.70),
+(1, 5, 65, 2.0000, 2.10, 3.15),
+(1, 6, 14, 1.0000, 5.60, 8.40),
+(1, 7, 22, 0.6700, 4.50, 6.75),
+(2, 1, 0, 1.0000, 8.50, 12.75),
+(2, 2, 12, 1.3300, 4.20, 6.30),
+(2, 6, 2, 1.6700, 5.60, 8.40)
+ON DUPLICATE KEY UPDATE stock_actual=VALUES(stock_actual), frecuencia=VALUES(frecuencia), costo_unitario=VALUES(costo_unitario), precio_unitario=VALUES(precio_unitario);
 
 -- 13. Ventas por Producto
 INSERT INTO kpi_ventas_por_producto (id_sucursal, fecha, id_producto, unidades_vendidas, total_venta_monto) VALUES
