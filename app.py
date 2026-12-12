@@ -5249,6 +5249,62 @@ if modulo_activo == "resumen":
             valores_spark=g_inv_bars, tipo_spark="barras", card_id="glob_inv"
         ), unsafe_allow_html=True)
 
+    # Fila 2: Disponibilidad en USD (Bancos y Cajas) + Cartera (CxC y CxP)
+    g_ban_usd = float(df_bancos["saldo_disponible"].sum()) if not df_bancos.empty else 0.0
+    g_ban_cnt = int(df_bancos["nombre_banco"].nunique()) if not df_bancos.empty and "nombre_banco" in df_bancos.columns else 0
+    g_ban_bars = [
+        v for v in (df_bancos.groupby("nombre_banco")["saldo_disponible"].sum().tolist() if not df_bancos.empty and "nombre_banco" in df_bancos.columns else [])
+        if v > 0
+    ]
+
+    if not df_cajas.empty and "moneda" in df_cajas.columns:
+        _caj_usd_df = df_cajas[df_cajas["moneda"].astype(str).str.strip().str.upper() == "USD"]
+        g_caj_usd = float(_caj_usd_df["saldo_efectivo"].sum())
+        g_caj_cnt = len(_caj_usd_df)
+        g_caj_bars = [v for v in _caj_usd_df["saldo_efectivo"].tolist() if v > 0]
+    else:
+        g_caj_usd, g_caj_cnt, g_caj_bars = 0.0, 0, []
+
+    g_cxc_tot = float(df_cxc["saldo_pendiente"].sum()) if not df_cxc.empty else 0.0
+    g_cxc_cli = int(df_cxc["id_cliente"].nunique()) if not df_cxc.empty and "id_cliente" in df_cxc.columns else len(df_cxc)
+    g_cxc_bars = [
+        v for v in (df_cxc.groupby("id_cliente")["saldo_pendiente"].sum().sort_values().tail(9).tolist() if not df_cxc.empty and "id_cliente" in df_cxc.columns else [])
+        if v > 0
+    ]
+
+    g_cxp_tot = float(df_cxp["saldo_pendiente"].sum()) if not df_cxp.empty else 0.0
+    g_cxp_prv = int(df_cxp["id_proveedor"].nunique()) if not df_cxp.empty and "id_proveedor" in df_cxp.columns else len(df_cxp)
+    g_cxp_bars = [
+        v for v in (df_cxp.groupby("id_proveedor")["saldo_pendiente"].sum().sort_values().tail(9).tolist() if not df_cxp.empty and "id_proveedor" in df_cxp.columns else [])
+        if v > 0
+    ]
+
+    cg5, cg6, cg7, cg8 = st.columns(4, gap="small")
+    with cg5:
+        st.markdown(render_kpi_card(
+            "Disponibilidad Bancos", f"${g_ban_usd:,.2f}", MV["cyan"],
+            icono_key="bank", subtexto=f"{g_ban_cnt:,} cuentas registradas", subtexto_color=MV["cyan"],
+            valores_spark=g_ban_bars, tipo_spark="barras", card_id="glob_ban"
+        ), unsafe_allow_html=True)
+    with cg6:
+        st.markdown(render_kpi_card(
+            "Disponibilidad Cajas (USD)", f"${g_caj_usd:,.2f}", MV["green"],
+            icono_key="cash", subtexto=f"{g_caj_cnt:,} cajas en divisas", subtexto_color=MV["green_text"],
+            valores_spark=g_caj_bars, tipo_spark="barras", card_id="glob_caj"
+        ), unsafe_allow_html=True)
+    with cg7:
+        st.markdown(render_kpi_card(
+            "Total CxC (USD)", f"${g_cxc_tot:,.2f}", MV["navy"],
+            icono_key="credit", subtexto=f"{g_cxc_cli:,} clientes con saldo", subtexto_color=MV["navy"],
+            valores_spark=g_cxc_bars, tipo_spark="barras", card_id="glob_cxc"
+        ), unsafe_allow_html=True)
+    with cg8:
+        st.markdown(render_kpi_card(
+            "Total CxP (USD)", f"${g_cxp_tot:,.2f}", MV["amber"],
+            icono_key="box", subtexto=f"{g_cxp_prv:,} proveedores pendientes", subtexto_color=MV["amber"],
+            valores_spark=g_cxp_bars, tipo_spark="barras", card_id="glob_cxp"
+        ), unsafe_allow_html=True)
+
     st.write("")
     _c_ia_txt, _c_ia_btn = st.columns([3.6, 1.6], vertical_alignment="center", gap="small")
     with _c_ia_txt:
