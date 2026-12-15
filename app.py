@@ -3835,7 +3835,7 @@ def _render_pantalla_login():
                             st.session_state["auth_remembered_user"] = str(_u_in).strip()
                         else:
                             st.session_state.pop("auth_remembered_user", None)
-                        st.session_state["modo_datos"] = "Conexión MySQL en Vivo"
+                        st.session_state["modo_datos"] = "Simulación (Datos de Prueba)"
                         st.session_state["modulo_activo"] = "resumen"
                         st.rerun()
                     else:
@@ -3921,7 +3921,7 @@ if st.session_state["sidebar_contraido"]:
     """, unsafe_allow_html=True)
 
 # Fuente de datos: se gestiona desde el módulo Configuración y persiste en la sesión
-OPCIONES_FUENTE = ["Conexión MySQL en Vivo", "Simulación (Datos de Prueba)"]
+OPCIONES_FUENTE = ["Simulación (Datos de Prueba)", "Conexión MySQL en Vivo"]
 if st.session_state.get("modo_datos") not in OPCIONES_FUENTE:
     st.session_state["modo_datos"] = OPCIONES_FUENTE[0]
 modo_datos = st.session_state["modo_datos"]
@@ -8258,20 +8258,24 @@ elif modulo_activo == "sugerencias":
                 MivoDataTable(
                     df_quiebres_inminentes[[
                         "codigo_articulo", "nombre_producto", "nombre_laboratorio",
-                        "stock_actual", "venta_diaria_promedio", "dias_cobertura", "sugerido_compra_30d", "inversion_sugerida"
+                        "stock_actual", "stock_minimo", "valor_total_inventario",
+                        "venta_diaria_promedio", "dias_cobertura", "sugerido_compra_30d", "inversion_sugerida"
                     ]],
                     column_config={
                         "codigo_articulo": "Código",
                         "nombre_producto": "Producto",
                         "nombre_laboratorio": "Laboratorio",
-                        "stock_actual": st.column_config.NumberColumn("Stock Hoy", format="%d"),
+                        "stock_actual": st.column_config.NumberColumn("Stock Actual", format="%d"),
+                        "stock_minimo": st.column_config.NumberColumn("Stock Mínimo", format="%d"),
+                        "valor_total_inventario": st.column_config.NumberColumn("Valor Stock Actual ($)", format="$%.2f"),
                         "venta_diaria_promedio": st.column_config.NumberColumn("Venta/Día", format="%.1f"),
                         "dias_cobertura": st.column_config.NumberColumn("Días Rest.", format="%.1f d"),
                         "sugerido_compra_30d": st.column_config.NumberColumn("Pedir (30d)", format="%d uds"),
                         "inversion_sugerida": st.column_config.NumberColumn("Inversión Est. ($)", format="$%.2f")
                     },
-                    key="tbl_26",
-                    title="Quiebres inminentes de stock",
+                    key="tbl_ia_quiebres",
+                    title="Productos con riesgo de quiebre",
+                    subtitle=f"Stock mínimo dinámico = Frecuencia × {dias_stock_cfg} días de stock",
                 )
             else:
                 _render_ia_insight(
@@ -8318,18 +8322,26 @@ elif modulo_activo == "sugerencias":
                 MivoDataTable(
                     df_sobrestock[[
                         "codigo_articulo", "nombre_producto", "nombre_laboratorio",
-                        "stock_actual", "dias_cobertura", "valor_total_inventario"
+                        "stock_actual", "stock_minimo", "valor_total_inventario", "dias_cobertura"
                     ]],
                     column_config={
                         "codigo_articulo": "Código",
                         "nombre_producto": "Producto",
                         "nombre_laboratorio": "Laboratorio",
                         "stock_actual": st.column_config.NumberColumn("Stock Actual", format="%d"),
+                        "stock_minimo": st.column_config.NumberColumn("Stock Mínimo", format="%d"),
+                        "valor_total_inventario": st.column_config.NumberColumn("Valor Stock Actual ($)", format="$%.2f"),
                         "dias_cobertura": st.column_config.NumberColumn("Días Cobertura", format="%.0f d"),
-                        "valor_total_inventario": st.column_config.NumberColumn("Capital Sobrestock ($)", format="$%.2f")
                     },
-                    key="tbl_30",
-                    title="Productos en sobrestock (>60 días)",
+                    key="tbl_ia_sobrestock",
+                    title="Productos con sobrestock (>60 días)",
+                    subtitle=f"Stock > 2× mínimo ({dias_stock_cfg} días de stock) y cobertura superior a 60 días",
+                )
+            else:
+                _render_ia_insight(
+                    "Sin sobrestock crítico detectado",
+                    "No se detectan artículos cuya existencia supere el doble del stock mínimo con cobertura mayor a 60 días.",
+                    tono="verde", icono="shield_alert", modulo="Inventario", prioridad="Favorable",
                 )
 
             if pct_credito_actual > 40:
