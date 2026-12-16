@@ -3700,6 +3700,34 @@ def _render_pantalla_login():
         color: #FFFFFF !important;
         font-weight: 600 !important;
     }
+    .mv-lg-demo-hint {
+        margin-top: 12px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: #F4F7FC;
+        border: 1px solid #DCE7F5;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 6px 12px;
+        font-size: 12.5px;
+        color: var(--mv-navy);
+        line-height: 1.4;
+    }
+    .mv-lg-demo-hint .mv-dh-lbl {
+        color: var(--mv-text-2);
+        font-weight: 500;
+    }
+    .mv-lg-demo-hint code {
+        background: #FFFFFF;
+        color: var(--mv-navy);
+        border: 1px solid #DCE7F5;
+        border-radius: 6px;
+        padding: 2px 7px;
+        font-size: 12px;
+        font-weight: 600;
+    }
     .mv-lg-restricted {
         margin-top: 16px;
         padding-top: 14px;
@@ -3844,6 +3872,14 @@ def _render_pantalla_login():
 
                 if _err_login:
                     st.error(_err_login, icon=":material/error:")
+
+                st.markdown(
+                    '<div class="mv-lg-demo-hint">'
+                    '<span><span class="mv-dh-lbl">Usuario demo:</span> <code>demo.mivo</code></span>'
+                    '<span><span class="mv-dh-lbl">Clave:</span> <code>MivoVision#2026</code></span>'
+                    '</div>',
+                    unsafe_allow_html=True,
+                )
 
                 st.markdown(
                     f'<div class="mv-lg-restricted">{_svg_shield}'
