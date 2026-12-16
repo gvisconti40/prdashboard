@@ -2757,13 +2757,14 @@ def get_db_engine():
 def generar_datos_prueba():
     hoy = datetime.now().date()
     
-    # 1. Maestro Sucursales (con Zona y Código de 4 chars) - Grupo Farmamivo / Farmacia La Corina
+    # 1. Maestro Sucursales (con Zonas Carabobo y Cojedes, Códigos F001–F006)
     sucursales = [
-        {"id_sucursal": 1, "codigo_sucursal": "F001", "nombre": "Farmacia La Corina (Sede Principal)", "ciudad": "Puerto Cabello", "zona": "Carabobo"},
-        {"id_sucursal": 2, "codigo_sucursal": "F002", "nombre": "Farmacia La corina 2", "ciudad": "Puerto Cabello", "zona": "Carabobo"},
-        {"id_sucursal": 3, "codigo_sucursal": "F003", "nombre": "Farmacia Morillo", "ciudad": "Valencia", "zona": "Carabobo"},
-        {"id_sucursal": 4, "codigo_sucursal": "F004", "nombre": "Farmacia farmavital", "ciudad": "Guacara", "zona": "Carabobo"},
-        {"id_sucursal": 5, "codigo_sucursal": "F005", "nombre": "Farmacia Descuento a su salud", "ciudad": "San Diego", "zona": "Carabobo"}
+        {"id_sucursal": 1, "codigo_sucursal": "F001", "nombre": "Farmacia 01", "ciudad": "Valencia", "zona": "Carabobo"},
+        {"id_sucursal": 2, "codigo_sucursal": "F002", "nombre": "Farmacia 02", "ciudad": "Puerto Cabello", "zona": "Carabobo"},
+        {"id_sucursal": 3, "codigo_sucursal": "F003", "nombre": "Farmacia 03", "ciudad": "Guacara", "zona": "Carabobo"},
+        {"id_sucursal": 4, "codigo_sucursal": "F004", "nombre": "Farmacia 04", "ciudad": "San Diego", "zona": "Carabobo"},
+        {"id_sucursal": 5, "codigo_sucursal": "F005", "nombre": "Farmacia 05", "ciudad": "San Carlos", "zona": "Cojedes"},
+        {"id_sucursal": 6, "codigo_sucursal": "F006", "nombre": "Farmacia 06", "ciudad": "Tinaquillo", "zona": "Cojedes"},
     ]
     df_suc = pd.DataFrame(sucursales)
 
